@@ -14,6 +14,19 @@ class ApiController
             $this->respond(['error' => 'Phiên đăng nhập đã hết hạn.'], 401);
         }
 
+        try {
+            $userIsActive = (new UserModel())->isUserActive((int) $user['id']);
+        } catch (Throwable $exception) {
+            error_log('LumiCine API account status check failed: ' . $exception->getMessage());
+            $this->respond([
+                'error' => 'Không thể xác minh trạng thái tài khoản.',
+            ], 500);
+        }
+        if (!$userIsActive) {
+            $this->invalidateCurrentSession();
+            $this->respond(['error' => 'Tài khoản không hoạt động hoặc phiên đăng nhập đã hết hạn.'], 401);
+        }
+
         $resource = $_GET['resource'] ?? '';
         if (!is_string($resource)) {
             $this->respond(['error' => 'Yêu cầu không hợp lệ.'], 400);
@@ -678,6 +691,27 @@ class ApiController
             && is_string($expected)
             && $expected !== ''
             && hash_equals($expected, $provided);
+    }
+
+    private function invalidateCurrentSession(): void
+    {
+        $_SESSION = [];
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_unset();
+            session_destroy();
+
+            if (ini_get('session.use_cookies') === '1') {
+                $cookie = session_get_cookie_params();
+                setcookie(session_name(), '', [
+                    'expires' => time() - 42000,
+                    'path' => $cookie['path'],
+                    'domain' => $cookie['domain'],
+                    'secure' => $cookie['secure'],
+                    'httponly' => $cookie['httponly'],
+                    'samesite' => $cookie['samesite'] ?? 'Lax',
+                ]);
+            }
+        }
     }
 
     private function requireAdmin(string $role): void

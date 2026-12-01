@@ -7,7 +7,7 @@
 
 | # | Severity | File | Lines | Vulnerability | Confidence |
 |---|----------|------|-------|---------------|------------|
-| 1 | 🟠 HIGH | `models/AuthorizationModel.php`, `controllers/ApiController.php` | `AuthorizationModel.php:9-21`; `ApiController.php:11-38` | A disabled account could continue using its existing API session because account status was checked at login only. **Fixed:** the API now checks `lumicine_users.is_active` on each request, clears and destroys the session if inactive, expires its cookie, and returns 401. | 9/10 |
+| 1 | 🟠 HIGH | `models/UserModel.php`, `controllers/ApiController.php` | `UserModel.php:5-17`; `ApiController.php:11-38` | A disabled account could continue using its existing API session because account status was checked at login only. **Fixed:** the API now checks `lumicine_users.is_active` on each request, clears and destroys the session if inactive, expires its cookie, and returns 401. | 9/10 |
 
 ## Verification
 
