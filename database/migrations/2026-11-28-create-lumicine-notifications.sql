@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS lumicine_notifications (
+CREATE TABLE IF NOT EXISTS lumicine_notifications ( 
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id BIGINT UNSIGNED NOT NULL,
     title VARCHAR(150) NOT NULL,
