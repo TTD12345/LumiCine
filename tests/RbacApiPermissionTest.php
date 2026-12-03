@@ -202,6 +202,14 @@ class WorkforceModel
         return $this->filterEmployees($departmentIds, $employeeIds);
     }
 
+    public function employeeProfile(int $employeeId): array
+    {
+        return [
+            'employee_code' => 'E' . $employeeId,
+            'name' => 'Employee ' . $employeeId,
+        ];
+    }
+
     private function filterEmployees(?array $departmentIds, ?array $employeeIds): array
     {
         if ($departmentIds === null && $employeeIds === null) {
@@ -371,6 +379,8 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         'employee-grant' => ['id' => 4, 'role' => 'employee', 'employee_id' => 9],
         'employee-grant-deny' => ['id' => 5, 'role' => 'employee', 'employee_id' => 9],
         'department-head-scoped' => ['id' => 10, 'role' => 'department_head', 'employee_id' => 10],
+        'department-head-profile-in-scope' => ['id' => 10, 'role' => 'department_head', 'employee_id' => 10],
+        'department-head-profile-out-of-scope' => ['id' => 10, 'role' => 'department_head', 'employee_id' => 10],
         'department-head-own-leave' => ['id' => 77, 'role' => 'department_head', 'employee_id' => 10],
         'department-head-own-leave-denied' => ['id' => 79, 'role' => 'department_head', 'employee_id' => 10],
         'department-head-own-overtime' => ['id' => 78, 'role' => 'department_head', 'employee_id' => 10],
@@ -446,6 +456,8 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         'employee-grant' => ['resource' => 'employees'],
         'employee-grant-deny' => ['resource' => 'employees'],
         'department-head-scoped' => ['resource' => 'employees'],
+        'department-head-profile-in-scope' => ['resource' => 'employees', 'profileId' => 50],
+        'department-head-profile-out-of-scope' => ['resource' => 'employees', 'profileId' => 99],
         'department-head-own-leave' => ['resource' => 'leave', 'view' => 'self'],
         'department-head-own-leave-denied' => ['resource' => 'leave', 'view' => 'self'],
         'department-head-own-overtime' => ['resource' => 'overtime', 'view' => 'self'],
@@ -731,6 +743,8 @@ runRbacApiScenario('hr-user-deny', 403);
 runRbacApiScenario('employee-grant', 200, '"id":42', '"id":50');
 runRbacApiScenario('employee-grant-deny', 403);
 runRbacApiScenario('department-head-scoped', 200, '"id":50', '"id":99');
+runRbacApiScenario('department-head-profile-in-scope', 200, '"employee_code":"E50"');
+runRbacApiScenario('department-head-profile-out-of-scope', 403);
 runRbacApiScenario('department-head-own-leave', 200, '"id":700', '"id":999');
 runRbacApiScenario('department-head-own-leave-denied', 403);
 runRbacApiScenario('department-head-own-overtime', 200, '"id":800', '"id":999');

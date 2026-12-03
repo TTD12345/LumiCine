@@ -4,12 +4,15 @@
     const employeeTable = document.getElementById('workforce-employee-table');
     const departmentTable = document.getElementById('workforce-department-table');
     const employeeDialog = document.getElementById('employee-dialog');
+    const employeeProfileDialog = document.getElementById('employee-profile-dialog');
     const departmentDialog = document.getElementById('department-dialog');
     const employeeForm = document.getElementById('employee-form');
     const departmentForm = document.getElementById('department-form');
     const employeeFeedback = document.getElementById('employee-management-feedback');
     const departmentFeedback = document.getElementById('department-management-feedback');
     const employeeDialogFeedback = document.getElementById('employee-dialog-feedback');
+    const employeeProfileFeedback = document.getElementById('employee-profile-feedback');
+    const employeeProfileDetails = document.getElementById('employee-profile-details');
     const departmentDialogFeedback = document.getElementById('department-dialog-feedback');
     const departmentSelect = document.getElementById('employee-department');
     const employeeTypeSelect = document.getElementById('employee-type');
@@ -26,6 +29,50 @@
         cell.textContent = value;
         row.append(cell);
         return cell;
+    };
+
+    const profileField = (id) => document.getElementById(`employee-profile-${id}`);
+    const profileValue = (value) => typeof value === 'string' && value.trim() !== ''
+        ? value
+        : 'Chưa cập nhật';
+    const formatProfileDate = (value) => {
+        if (typeof value !== 'string' || value.trim() === '') return 'Chưa cập nhật';
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+        return match ? `${match[3]}/${match[2]}/${match[1]}` : value;
+    };
+
+    const openEmployeeProfile = async (row) => {
+        const requestCode = row.dataset.code;
+        document.getElementById('employee-profile-title').textContent = `Hồ sơ nhân viên ${requestCode}`;
+        employeeProfileDetails.hidden = true;
+        setFeedback(employeeProfileFeedback, 'Đang tải hồ sơ nhân viên...');
+        employeeProfileDialog.showModal();
+
+        try {
+            const result = await window.lumiCineApi('employees', {
+                query: { profileId: Number(row.dataset.id) },
+            });
+            const profile = result.profile;
+            if (!profile || typeof profile !== 'object') {
+                throw new Error('Không thể tải hồ sơ nhân viên.');
+            }
+
+            profileField('code').textContent = profileValue(profile.employee_code);
+            profileField('name').textContent = profileValue(profile.name);
+            profileField('birth-date').textContent = formatProfileDate(profile.birth_date);
+            profileField('department').textContent = profileValue(profile.department);
+            profileField('position').textContent = profileValue(profile.position);
+            profileField('type').textContent = row.dataset.employeeType === 'INTERN' ? 'Intern' : 'Fulltime';
+            profileField('hire-date').textContent = formatProfileDate(profile.hire_date);
+            profileField('termination-date').textContent = formatProfileDate(row.dataset.terminationDate);
+            profileField('status').textContent = row.dataset.active === '1' ? 'Đang làm việc' : 'Ngừng hoạt động';
+            profileField('phone').textContent = profileValue(profile.phone);
+            profileField('email').textContent = profileValue(profile.email);
+            employeeProfileDetails.hidden = false;
+            setFeedback(employeeProfileFeedback, '');
+        } catch (error) {
+            setFeedback(employeeProfileFeedback, error.message, 'error');
+        }
     };
 
     const renderEmployees = (employees) => {
@@ -50,7 +97,15 @@
             row.dataset.departmentId = employee.department_id === null ? '' : String(employee.department_id);
             row.dataset.terminationDate = employee.termination_date || '';
             row.dataset.active = active ? '1' : '0';
-            appendCell(row, employee.code);
+            const codeCell = document.createElement('td');
+            const profileButton = document.createElement('button');
+            profileButton.className = 'employee-id-link';
+            profileButton.type = 'button';
+            profileButton.dataset.viewEmployeeProfile = '';
+            profileButton.setAttribute('aria-label', `Xem hồ sơ nhân viên ${employee.code} — ${employee.name}`);
+            profileButton.textContent = employee.code;
+            codeCell.append(profileButton);
+            row.append(codeCell);
             appendCell(row, employee.name);
             appendCell(row, employee.department || 'Chưa phân công');
             appendCell(row, employee.position || '—');
@@ -168,6 +223,9 @@
     document.querySelectorAll('[data-close-employee-dialog]').forEach((button) => {
         button.addEventListener('click', () => employeeDialog.close());
     });
+    document.querySelectorAll('[data-close-employee-profile]').forEach((button) => {
+        button.addEventListener('click', () => employeeProfileDialog.close());
+    });
     document.querySelectorAll('[data-close-department-dialog]').forEach((button) => {
         button.addEventListener('click', () => departmentDialog.close());
     });
@@ -176,6 +234,10 @@
         const button = event.target.closest('button');
         const row = button && button.closest('[data-employee-row]');
         if (!row) return;
+        if (button.hasAttribute('data-view-employee-profile')) {
+            await openEmployeeProfile(row);
+            return;
+        }
         if (button.hasAttribute('data-edit-employee')) {
             openEmployeeDialog(row);
             return;

@@ -7,6 +7,8 @@ if (!defined('APP_BOOTSTRAPPED')) {
 $escape = static fn ($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $hasPermission = static fn (string $code): bool => in_array($code, $permissionCodes, true);
 $hasAnyPermission = static fn (array $codes): bool => array_intersect($codes, $permissionCodes) !== [];
+$employeeMenuLabel = $hasPermission('employees.manage') ? 'Quản lý nhân viên' : 'Xem nhân viên';
+$recruitmentMenuLabel = $hasPermission('recruitment.manage') ? 'Quản lý tuyển dụng' : 'Giám sát tuyển dụng';
 $leaveTypeLabels = [
     'PHEP_NAM' => 'Phép năm',
     'NGHI_OM' => 'Nghỉ ốm',
@@ -65,16 +67,16 @@ $statusFor = static function (array $employee): array {
             <span><strong>LumiCine</strong></span>
         </a>
 
-        <p class="nav-caption">KHÔNG GIAN LÀM VIỆC</p>
+        <p class="nav-caption">KHÔNG GIAN QUẢN LÝ</p>
         <nav class="nav flex-column sidebar-nav">
             <?php if ($hasPermission('dashboard.view')): ?><a class="nav-link" href="index.php?action=admin-overview"><i class="bi bi-grid-1x2" aria-hidden="true"></i><span>Tổng quan</span></a><?php endif; ?>
-            <?php if ($hasPermission('employees.view')): ?><a class="nav-link" href="index.php?action=admin-employees"><i class="bi bi-people" aria-hidden="true"></i><span>Quản lý nhân viên</span></a><?php endif; ?>
+            <?php if ($hasPermission('employees.view')): ?><a class="nav-link" href="index.php?action=admin-employees"><i class="bi bi-people" aria-hidden="true"></i><span><?= $escape($employeeMenuLabel) ?></span></a><?php endif; ?>
             <?php if ($hasAnyPermission(['accounts.view', 'accounts.manage'])): ?><a class="nav-link" href="index.php?action=admin-accounts"><i class="bi bi-person-lock" aria-hidden="true"></i><span>Quản lý tài khoản</span></a><?php endif; ?>
             <?php if ($hasAnyPermission(['shifts.view', 'shift.assign', 'schedule.rules.manage'])): ?><a class="nav-link" href="index.php?action=admin-schedule"><i class="bi bi-calendar-week" aria-hidden="true"></i><span>Phân ca làm việc</span></a><?php endif; ?>
             <?php if ($hasAnyPermission(['attendance.view', 'attendance.manage'])): ?><a class="nav-link" href="index.php?action=admin-attendance"><i class="bi bi-calendar2-check" aria-hidden="true"></i><span>Quản lý chấm công</span></a><?php endif; ?>
             <?php if ($hasAnyPermission(['leave.view', 'leave.receive', 'leave.confirm', 'leave.approve', 'overtime.view', 'overtime.receive', 'overtime.confirm', 'overtime.approve'])): ?><a class="nav-link" href="index.php?action=admin-overtime"><i class="bi bi-clock-history" aria-hidden="true"></i><span>Tăng ca & nghỉ phép</span></a><?php endif; ?>
+            <?php if ($hasAnyPermission(['recruitment.view', 'recruitment.manage', 'recruitment.propose', 'recruitment.review', 'recruitment.approve'])): ?><a class="nav-link" href="index.php?action=admin-recruitment"><i class="bi bi-person-workspace" aria-hidden="true"></i><span><?= $escape($recruitmentMenuLabel) ?></span></a><?php endif; ?>
             <?php if ($hasPermission('attendance.view')): ?><a class="nav-link active" href="index.php?action=admin-summary" aria-current="page"><i class="bi bi-clipboard-data" aria-hidden="true"></i><span>Tổng hợp công</span></a><?php endif; ?>
-            <?php if ($hasPermission('recruitment.view')): ?><a class="nav-link" href="index.php?action=admin-recruitment"><i class="bi bi-person-workspace" aria-hidden="true"></i><span>Tuyển dụng</span></a><?php endif; ?>
             <?php if ($hasPermission('reports.view')): ?><a class="nav-link" href="index.php?action=admin-reports"><i class="bi bi-bar-chart-line" aria-hidden="true"></i><span>Báo cáo thống kê</span></a><?php endif; ?>
         </nav>
 

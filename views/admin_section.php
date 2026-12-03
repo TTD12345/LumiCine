@@ -464,7 +464,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                         <?php foreach ($managedEmployees as $employee): ?>
                                             <?php $active = (int) $employee['active'] === 1; ?>
                                             <tr data-employee-row data-id="<?= (int) $employee['id'] ?>" data-code="<?= $escape($employee['code']) ?>" data-name="<?= $escape($employee['name']) ?>" data-position="<?= $escape($employee['position']) ?>" data-employee-type="<?= $escape($employee['employee_type']) ?>" data-department-id="<?= $employee['department_id'] === null ? '' : (int) $employee['department_id'] ?>" data-termination-date="<?= $escape($employee['termination_date'] ?? '') ?>" data-active="<?= $active ? '1' : '0' ?>">
-                                                <td><?= $escape($employee['code']) ?></td>
+                                                <td><button class="employee-id-link" type="button" data-view-employee-profile aria-label="Xem hồ sơ nhân viên <?= $escape($employee['code']) ?> — <?= $escape($employee['name']) ?>"><?= $escape($employee['code']) ?></button></td>
                                                 <td><?= $escape($employee['name']) ?></td>
                                                 <td><?= $escape($employee['department'] !== '' ? $employee['department'] : 'Chưa phân công') ?></td>
                                                 <td><?= $escape($employee['position'] !== '' ? $employee['position'] : '—') ?></td>
@@ -506,60 +506,6 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                 </tbody>
                             </table>
                         </div>
-                    </section>
-                    <section class="data-card">
-                        <div class="table-card-header">
-                            <div>
-                                <h2>Liên kết tài khoản nhân viên</h2>
-                                <p>Chọn đúng hồ sơ theo mã nhân viên đã xác minh. Mỗi hồ sơ chỉ liên kết được với một tài khoản.</p>
-                            </div>
-                        </div>
-                        <p class="mapping-feedback" id="mapping-feedback" role="status" aria-live="polite"></p>
-                        <div class="table-wrap">
-                            <table class="employee-table" id="employee-account-mappings">
-                                <thead><tr><th>Tài khoản</th><th>Tên hiển thị</th><th>Vai trò</th><th>Hồ sơ nhân viên</th><th>Thao tác</th></tr></thead>
-                                <tbody>
-                                    <?php if ($employeeMappings === []): ?>
-                                        <tr><td colspan="5">Không có tài khoản đăng nhập.</td></tr>
-                                    <?php else: ?>
-                                        <?php foreach ($employeeMappings as $account): ?>
-                                            <tr data-mapping-row data-user-id="<?= (int) $account['id'] ?>">
-                                                <td><?= $escape($account['username']) ?></td>
-                                                <td><?= $escape($account['display_name']) ?></td>
-                                                <td><?= $escape([
-                                                    'employee' => 'Nhân viên',
-                                                    'accountant' => 'Kế toán',
-                                                    'hr' => 'HR',
-                                                    'chairman' => 'Chủ tịch',
-                                                ][$account['role']] ?? $account['role']) ?></td>
-                                                <td>
-                                                    <select class="mapping-select" data-employee-code aria-label="Hồ sơ nhân viên cho tài khoản <?= $escape($account['username']) ?>">
-                                                        <option value="">Chưa liên kết</option>
-                                                        <?php if ($account['employee_code'] !== null && !array_filter($mappingEmployees, static fn ($employee) => $employee['code'] === $account['employee_code'])): ?>
-                                                            <option value="<?= $escape($account['employee_code']) ?>" selected>Mã không còn hoạt động: <?= $escape($account['employee_code']) ?></option>
-                                                        <?php endif; ?>
-                                                        <?php foreach ($mappingEmployees as $employee): ?>
-                                                            <option value="<?= $escape($employee['code']) ?>" <?= $employee['code'] === $account['employee_code'] ? 'selected' : '' ?>>
-                                                                <?= $escape($employee['code']) ?> — <?= $escape($employee['name']) ?><?= $employee['department'] !== '' ? ' (' . $escape($employee['department']) . ')' : '' ?>
-                                                            </option>
-                                                        <?php endforeach; ?>
-                                                    </select>
-                                                </td>
-                                                <td><button class="button button-primary mapping-save" type="button" data-save-mapping>Lưu liên kết</button></td>
-                                            </tr>
-                                        <?php endforeach; ?>
-                                    <?php endif; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    </section>
-                    <section class="data-card">
-                        <div class="table-card-header"><div><h2>Danh sách hồ sơ nhân viên</h2><p>Đối chiếu mã nhân viên trước khi gán cho tài khoản.</p></div></div>
-                        <div class="table-wrap"><table class="employee-table"><thead><tr><th>Mã NV</th><th>Nhân viên</th><th>Bộ phận</th><th>Chức vụ</th></tr></thead><tbody>
-                            <?php foreach ($mappingEmployees as $employee): ?>
-                                <tr><td><?= $escape($employee['code']) ?></td><td><?= $escape($employee['name']) ?></td><td><?= $escape($employee['department']) ?></td><td><?= $escape($employee['position']) ?></td></tr>
-                            <?php endforeach; ?>
-                        </tbody></table></div>
                     </section>
                 <?php elseif ($section === 'attendance'): ?>
                     <section class="data-card admin-attendance-report" aria-labelledby="admin-attendance-title">
@@ -717,6 +663,29 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
             <p class="workforce-dialog-feedback" id="employee-dialog-feedback" role="status" aria-live="polite"></p>
             <footer class="dialog-actions"><button class="button button-light" type="button" data-close-employee-dialog>Hủy</button><button class="button button-primary" type="submit" id="save-workforce-employee">Lưu hồ sơ</button></footer>
         </form>
+    </dialog>
+    <dialog class="holiday-dialog workforce-dialog employee-profile-dialog" id="employee-profile-dialog" aria-labelledby="employee-profile-title">
+        <div class="holiday-dialog-content">
+            <header class="dialog-heading">
+                <div><span class="page-kicker"><span></span> HỒ SƠ NHÂN VIÊN</span><h2 id="employee-profile-title">Thông tin nhân viên</h2><p>Thông tin hồ sơ nhân viên trong phạm vi được cấp quyền.</p></div>
+                <button class="dialog-close" type="button" data-close-employee-profile aria-label="Đóng"><i class="bi bi-x-lg"></i></button>
+            </header>
+            <p class="workforce-dialog-feedback" id="employee-profile-feedback" role="status" aria-live="polite"></p>
+            <dl class="workforce-profile-details" id="employee-profile-details" hidden>
+                <div><dt>Mã nhân viên</dt><dd id="employee-profile-code"></dd></div>
+                <div><dt>Họ và tên</dt><dd id="employee-profile-name"></dd></div>
+                <div><dt>Ngày sinh</dt><dd id="employee-profile-birth-date"></dd></div>
+                <div><dt>Phòng ban</dt><dd id="employee-profile-department"></dd></div>
+                <div><dt>Chức vụ</dt><dd id="employee-profile-position"></dd></div>
+                <div><dt>Loại nhân viên</dt><dd id="employee-profile-type"></dd></div>
+                <div><dt>Ngày vào làm</dt><dd id="employee-profile-hire-date"></dd></div>
+                <div><dt>Ngày nghỉ việc</dt><dd id="employee-profile-termination-date"></dd></div>
+                <div><dt>Trạng thái</dt><dd id="employee-profile-status"></dd></div>
+                <div><dt>Số điện thoại</dt><dd id="employee-profile-phone"></dd></div>
+                <div><dt>Email</dt><dd id="employee-profile-email"></dd></div>
+            </dl>
+            <footer class="dialog-actions"><button class="button button-light" type="button" data-close-employee-profile>Đóng</button></footer>
+        </div>
     </dialog>
     <dialog class="holiday-dialog workforce-dialog" id="department-dialog">
         <form class="holiday-dialog-content workforce-form" id="department-form">
