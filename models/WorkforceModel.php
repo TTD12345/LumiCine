@@ -17,87 +17,6 @@ class WorkforceModel extends BaseModel
     public function __construct()
     {
         parent::__construct();
-        $this->ensureLeaveRequestsTable();
-        $this->ensureEmployeeProfilesTable();
-        $this->ensureFaceProfilesTable();
-        $this->ensureUserEmployeeIdColumn();
-        $this->ensureNotificationsTable();
-    }
-
-    private function ensureFaceProfilesTable(): void
-    {
-        $this->pdo->exec(
-            'CREATE TABLE IF NOT EXISTS lumicine_face_profiles (
-                employee_id INT NOT NULL,
-                face_descriptor JSON NOT NULL,
-                enrolled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                PRIMARY KEY (employee_id),
-                CONSTRAINT fk_lumicine_face_profile_employee
-                    FOREIGN KEY (employee_id) REFERENCES nhan_vien(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
-        );
-    }
-
-    private function ensureUserEmployeeIdColumn(): void
-    {
-        $column = $this->pdo->prepare(
-            'SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
-             WHERE TABLE_SCHEMA = DATABASE()
-               AND TABLE_NAME = \'lumicine_users\'
-               AND COLUMN_NAME = \'employee_id\''
-        );
-        $column->execute();
-        if ((int) $column->fetchColumn() === 0) {
-            $this->pdo->exec(
-                'ALTER TABLE lumicine_users ADD COLUMN employee_id INT NULL AFTER employee_code'
-            );
-        }
-        $this->pdo->exec(
-            'UPDATE lumicine_users u
-             INNER JOIN nhan_vien e
-                 ON BINARY u.employee_code = BINARY e.ma_nhan_vien
-             SET u.employee_id = e.id
-             WHERE u.employee_id IS NULL'
-        );
-    }
-
-    private function ensureLeaveRequestsTable(): void
-    {
-        $this->pdo->exec(
-            'CREATE TABLE IF NOT EXISTS lumicine_leave_requests (
-                id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-                nhan_vien_id INT NOT NULL,
-                gio_bat_dau DATETIME NOT NULL,
-                gio_ket_thuc DATETIME NOT NULL,
-                loai_nghi VARCHAR(32) NOT NULL DEFAULT \'KHAC\',
-                ly_do VARCHAR(1000) NULL,
-                trang_thai ENUM(\'CHO_DUYET\',\'DA_DUYET\',\'TU_CHOI\') NOT NULL DEFAULT \'CHO_DUYET\',
-                nguoi_duyet_id INT NULL,
-                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                PRIMARY KEY (id),
-                KEY idx_leave_employee_period (nhan_vien_id, gio_bat_dau, gio_ket_thuc)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
-        );
-    }
-
-    private function ensureNotificationsTable(): void
-    {
-        $this->pdo->exec(
-            'CREATE TABLE IF NOT EXISTS lumicine_notifications (
-                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-                user_id BIGINT UNSIGNED NOT NULL,
-                title VARCHAR(150) NOT NULL,
-                message VARCHAR(1000) NOT NULL,
-                type VARCHAR(32) NOT NULL,
-                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                read_at DATETIME NULL,
-                PRIMARY KEY (id),
-                KEY idx_notifications_user_read_created (user_id, read_at, created_at),
-                CONSTRAINT fk_notifications_user
-                    FOREIGN KEY (user_id) REFERENCES lumicine_users(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
-        );
     }
 
     public function unreadNotificationsCount(int $userId): int
@@ -135,24 +54,6 @@ class WorkforceModel extends BaseModel
              WHERE user_id = :user_id AND read_at IS NULL'
         );
         $statement->execute(['user_id' => $userId]);
-    }
-
-    private function ensureEmployeeProfilesTable(): void
-    {
-        $this->pdo->exec(
-            'CREATE TABLE IF NOT EXISTS lumicine_employee_profiles (
-                employee_id INT NOT NULL,
-                birth_date DATE NULL,
-                phone VARCHAR(30) NULL,
-                email VARCHAR(190) NULL,
-                hire_date DATE NULL,
-                avatar_path VARCHAR(255) NULL,
-                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                PRIMARY KEY (employee_id),
-                CONSTRAINT fk_lumicine_employee_profile_employee
-                    FOREIGN KEY (employee_id) REFERENCES nhan_vien(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
-        );
     }
 
     public function employeeProfile(int $employeeId): array
