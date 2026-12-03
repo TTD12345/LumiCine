@@ -5,6 +5,21 @@ if (!defined('APP_BOOTSTRAPPED')) {
 }
 
 $escape = static fn ($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+$hasPermission = static fn (string $code): bool => in_array($code, $permissionCodes, true);
+$hasAnyPermission = static fn (array $codes): bool => array_intersect($codes, $permissionCodes) !== [];
+$canManageEmployees = in_array('employees.manage', $permissionCodes, true);
+$canManageDepartments = in_array('departments.manage', $permissionCodes, true);
+$canManageAccounts = in_array('accounts.manage', $permissionCodes, true);
+$canAssignShifts = in_array('shift.assign', $permissionCodes, true);
+$canManageShiftTypes = in_array('shifts.manage', $permissionCodes, true);
+$canShowAdminNotifications = ($hasEmployeePortal && $hasAnyPermission(['notifications.self']))
+    || $hasAnyPermission([
+    'leave.view', 'leave.receive', 'leave.confirm', 'leave.approve',
+    'overtime.view', 'overtime.receive', 'overtime.confirm', 'overtime.approve',
+]);
+$adminNotificationTarget = $hasEmployeePortal && in_array('notifications.self', $permissionCodes, true)
+    ? 'index.php?action=notifications'
+    : '?action=admin-overtime';
 $pages = [
     'overview' => ['title' => 'Tổng quan', 'kicker' => 'KHÔNG GIAN LÀM VIỆC', 'description' => 'Tổng quan hoạt động nhân sự và chấm công.'],
     'employees' => ['title' => 'Quản lý nhân viên', 'kicker' => 'NHÂN SỰ', 'description' => 'Quản lý thông tin và hồ sơ nhân viên.'],
@@ -12,11 +27,27 @@ $pages = [
     'schedule' => ['title' => 'Phân ca làm việc', 'kicker' => 'LỊCH LÀM VIỆC', 'description' => 'Tạo và quản lý ca làm việc cho nhân viên theo từng ngày.'],
     'attendance' => ['title' => 'Quản lý chấm công', 'kicker' => 'CHẤM CÔNG', 'description' => 'Theo dõi và quản lý dữ liệu chấm công nhân viên.'],
     'overtime' => ['title' => 'Duyệt tăng ca và nghỉ phép', 'kicker' => 'TĂNG CA & NGHỈ PHÉP', 'description' => 'Xem và xử lý đơn đăng ký tăng ca, nghỉ phép.'],
+    'recruitment' => ['title' => 'Quản lý tuyển dụng', 'kicker' => 'TUYỂN DỤNG', 'description' => 'Đề xuất, xem xét, phê duyệt và quản lý các đợt tuyển dụng theo phạm vi.'],
     'reports' => ['title' => 'Báo cáo thống kê', 'kicker' => 'BÁO CÁO', 'description' => 'Xem thống kê và xuất báo cáo nhân sự.'],
     'settings' => ['title' => 'Cài đặt', 'kicker' => 'HỆ THỐNG', 'description' => 'Cấu hình thông tin và tham số hệ thống.'],
 ];
 $page = $pages[$section] ?? $pages['overview'];
+$isChairmanWorkspace = $hasPermission('employees.view')
+    && $hasPermission('reports.payroll.view')
+    && $hasPermission('recruitment.view')
+    && !$hasPermission('employees.manage')
+    && !$hasPermission('attendance.view');
+if ($isChairmanWorkspace && $section === 'overview') {
+    $page = [
+        'title' => 'Điều hành & giám sát',
+        'kicker' => 'KHU VỰC CHỦ TỊCH',
+        'description' => 'Theo dõi báo cáo tổng hợp và các nội dung giám sát được cấp quyền.',
+    ];
+}
+$employeeMenuLabel = $canManageEmployees ? 'Quản lý nhân viên' : 'Xem nhân viên';
+$recruitmentMenuLabel = $hasPermission('recruitment.manage') ? 'Quản lý tuyển dụng' : 'Giám sát tuyển dụng';
 $isOvertime = $section === 'overtime';
+$isRecruitment = $section === 'recruitment';
 $isSchedule = $section === 'schedule';
 $attendanceStatusFor = static function (array $employee): string {
     if ((int) $employee['absent'] > 0) {
@@ -64,22 +95,23 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
 <div class="app-shell">
     <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
     <aside class="sidebar" id="sidebar" aria-label="Điều hướng quản trị">
-        <a class="brand" href="?action=admin-overview"><span class="brand-mark"><i class="bi bi-buildings-fill"></i></span><span><strong>LumiCine</strong></span></a>
-        <p class="nav-caption">KHÔNG GIAN LÀM VIỆC</p>
+        <a class="brand" href="?action=<?= $escape($managementLandingAction ?? 'admin-overview') ?>"><span class="brand-mark"><i class="bi bi-buildings-fill"></i></span><span><strong>LumiCine</strong></span></a>
+        <p class="nav-caption"><?= $isChairmanWorkspace ? 'KHU VỰC CHỦ TỊCH' : 'KHÔNG GIAN QUẢN LÝ' ?></p>
         <nav class="nav flex-column sidebar-nav">
-            <a class="nav-link <?= $section === 'overview' ? 'active' : '' ?>" href="?action=admin-overview"><i class="bi bi-grid-1x2"></i><span>Tổng quan</span></a>
-            <a class="nav-link <?= $section === 'employees' ? 'active' : '' ?>" href="?action=admin-employees"><i class="bi bi-people"></i><span>Quản lý nhân viên</span></a>
-            <a class="nav-link <?= $section === 'accounts' ? 'active' : '' ?>" href="?action=admin-accounts"><i class="bi bi-person-lock"></i><span>Quản lý tài khoản</span></a>
-            <a class="nav-link <?= $section === 'schedule' ? 'active' : '' ?>" href="?action=admin-schedule"><i class="bi bi-calendar-week"></i><span>Phân ca làm việc</span></a>
-            <a class="nav-link <?= $section === 'attendance' ? 'active' : '' ?>" href="?action=admin-attendance"><i class="bi bi-calendar2-check"></i><span>Quản lý chấm công</span></a>
-            <a class="nav-link <?= $section === 'overtime' ? 'active' : '' ?>" href="?action=admin-overtime"><i class="bi bi-clock-history"></i><span>Duyệt tăng ca & nghỉ phép</span></a>
-            <a class="nav-link" href="?action=admin-summary"><i class="bi bi-clipboard-data"></i><span>Tổng hợp công</span></a>
-            <a class="nav-link <?= $section === 'reports' ? 'active' : '' ?>" href="?action=admin-reports"><i class="bi bi-bar-chart-line"></i><span>Báo cáo thống kê</span></a>
+            <?php if ($hasAnyPermission(['dashboard.view']) && $hasManagementAccess): ?><a class="nav-link <?= $section === 'overview' ? 'active' : '' ?>" href="?action=admin-overview"><i class="bi bi-grid-1x2"></i><span><?= $isChairmanWorkspace ? 'Điều hành & giám sát' : 'Tổng quan' ?></span></a><?php endif; ?>
+            <?php if ($hasAnyPermission(['employees.view'])): ?><a class="nav-link <?= $section === 'employees' ? 'active' : '' ?>" href="?action=admin-employees"><i class="bi bi-people"></i><span><?= $escape($employeeMenuLabel) ?></span></a><?php endif; ?>
+            <?php if ($hasAnyPermission(['accounts.view', 'accounts.manage'])): ?><a class="nav-link <?= $section === 'accounts' ? 'active' : '' ?>" href="?action=admin-accounts"><i class="bi bi-person-lock"></i><span>Quản lý tài khoản</span></a><?php endif; ?>
+            <?php if ($hasAnyPermission(['shifts.view', 'shift.assign', 'schedule.rules.manage'])): ?><a class="nav-link <?= $section === 'schedule' ? 'active' : '' ?>" href="?action=admin-schedule"><i class="bi bi-calendar-week"></i><span>Phân ca làm việc</span></a><?php endif; ?>
+            <?php if ($hasAnyPermission(['attendance.view', 'attendance.manage'])): ?><a class="nav-link <?= $section === 'attendance' ? 'active' : '' ?>" href="?action=admin-attendance"><i class="bi bi-calendar2-check"></i><span>Quản lý chấm công</span></a><?php endif; ?>
+            <?php if ($hasAnyPermission(['leave.view', 'leave.receive', 'leave.confirm', 'leave.approve', 'overtime.view', 'overtime.receive', 'overtime.confirm', 'overtime.approve'])): ?><a class="nav-link <?= $section === 'overtime' ? 'active' : '' ?>" href="?action=admin-overtime"><i class="bi bi-clock-history"></i><span>Tăng ca & nghỉ phép</span></a><?php endif; ?>
+            <?php if ($hasAnyPermission(['recruitment.view', 'recruitment.manage', 'recruitment.propose', 'recruitment.review', 'recruitment.approve'])): ?><a class="nav-link <?= $section === 'recruitment' ? 'active' : '' ?>" href="?action=admin-recruitment"><i class="bi bi-person-workspace"></i><span><?= $escape($recruitmentMenuLabel) ?></span></a><?php endif; ?>
+            <?php if ($hasAnyPermission(['attendance.view'])): ?><a class="nav-link" href="?action=admin-summary"><i class="bi bi-clipboard-data"></i><span>Tổng hợp công</span></a><?php endif; ?>
+            <?php if ($hasAnyPermission(['reports.view'])): ?><a class="nav-link <?= $section === 'reports' ? 'active' : '' ?>" href="?action=admin-reports"><i class="bi bi-bar-chart-line"></i><span>Báo cáo thống kê</span></a><?php endif; ?>
         </nav>
         <p class="nav-caption nav-caption-settings">HỆ THỐNG</p>
         <nav class="nav flex-column sidebar-nav">
-            <a class="nav-link <?= $section === 'settings' ? 'active' : '' ?>" href="?action=admin-settings"><i class="bi bi-gear"></i><span>Cài đặt</span></a>
-            <a class="nav-link" href="index.php"><i class="bi bi-person-workspace"></i><span>Trang nhân viên</span></a>
+            <?php if ($hasAnyPermission(['settings.manage'])): ?><a class="nav-link <?= $section === 'settings' ? 'active' : '' ?>" href="?action=admin-settings"><i class="bi bi-gear"></i><span>Cài đặt</span></a><?php endif; ?>
+            <?php if ($hasEmployeePortal): ?><a class="nav-link" href="index.php?action=dashboard"><i class="bi bi-person-workspace"></i><span>Trang Nhân viên</span></a><?php endif; ?>
         </nav>
         <div class="sidebar-bottom">
             <div class="sidebar-profile">
@@ -90,9 +122,9 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
     </aside>
     <main class="main-content">
         <header class="topbar">
-            <div class="topbar-left"><button class="mobile-menu-button" type="button" id="sidebar-toggle"><i class="bi bi-list"></i></button><div class="topbar-title"><strong><?= $escape($page['title']) ?></strong><div class="breadcrumbs"><a href="?action=admin-overview">Trang chủ</a><i class="bi bi-chevron-right"></i><span><?= $escape($page['title']) ?></span></div></div></div>
+            <div class="topbar-left"><button class="mobile-menu-button" type="button" id="sidebar-toggle"><i class="bi bi-list"></i></button><div class="topbar-title"><strong><?= $escape($page['title']) ?></strong><div class="breadcrumbs"><a href="?action=<?= $escape($managementLandingAction ?? 'admin-overview') ?>">Trang chủ</a><i class="bi bi-chevron-right"></i><span><?= $escape($page['title']) ?></span></div></div></div>
             <div class="topbar-actions">
-                <button class="icon-button notification-button" type="button" id="notification-button" data-notification-url="?action=admin-overtime" aria-label="Thông báo"><i class="bi bi-bell"></i><span class="notification-indicator" id="notification-indicator" hidden></span></button>
+                <?php if ($canShowAdminNotifications): ?><button class="icon-button notification-button" type="button" id="notification-button" data-notification-url="<?= $escape($adminNotificationTarget) ?>" aria-label="Thông báo"><i class="bi bi-bell"></i><span class="notification-indicator" id="notification-indicator" hidden></span></button><?php endif; ?>
                 <span class="topbar-divider"></span>
                 <button class="user-menu" type="button" id="admin-account-menu-button" aria-haspopup="menu" aria-expanded="false"><span class="avatar avatar-admin"><?= $escape($currentUser['initials']) ?></span><span class="user-copy"><strong><?= $escape($currentUser['display_name']) ?></strong><small><?= $escape($roleLabel) ?></small></span><i class="bi bi-chevron-down user-chevron"></i></button>
                 <div class="admin-account-menu" id="admin-account-menu" role="menu" hidden>
@@ -250,8 +282,8 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                 <select id="schedule-department-filter" aria-label="Lọc phòng ban"><option value="">Tất cả phòng ban</option><?php foreach ($scheduleDepartments as $department): ?><option value="<?= (int) $department['id'] ?>"><?= $escape($department['name']) ?></option><?php endforeach; ?></select>
                                 <select id="schedule-employee-filter" aria-label="Lọc nhân viên"><option value="">Tất cả nhân viên</option><?php foreach ($scheduleFilterEmployees as $employee): ?><option value="<?= (int) $employee['id'] ?>" data-code="<?= $escape($employee['code']) ?>" data-department="<?= $escape($employee['department']) ?>"><?= $escape($employee['name']) ?><?= !empty($employee['code']) ? ' · ' . $escape($employee['code']) : '' ?><?= (int) $employee['active'] !== 1 ? ' (ngừng hoạt động)' : '' ?></option><?php endforeach; ?></select>
                                 <select id="schedule-shift-filter" aria-label="Lọc ca làm việc"><option value="">Tất cả ca làm</option><?php foreach ($scheduleShiftFilters as $shift): ?><option value="<?= (int) $shift['id'] ?>"><?= $escape($shift['name']) ?><?= (int) $shift['active'] !== 1 ? ' (ngừng hoạt động)' : '' ?></option><?php endforeach; ?></select>
-                                <button class="button button-outline" type="button" id="schedule-manage-shifts"><i class="bi bi-sliders"></i> Quản lý loại ca</button>
-                                <button class="button button-primary" type="button" id="schedule-create"><i class="bi bi-plus-lg"></i> Tạo ca mới</button>
+                                <button class="button button-outline" type="button" id="schedule-manage-shifts" <?= $canManageShiftTypes ? '' : 'hidden' ?>><i class="bi bi-sliders"></i> Quản lý loại ca</button>
+                                <button class="button button-primary" type="button" id="schedule-create" <?= $canAssignShifts ? '' : 'hidden' ?>><i class="bi bi-plus-lg"></i> Tạo ca mới</button>
                             </div>
                         </header>
                         <div class="schedule-tools">
@@ -278,7 +310,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                                 <td><strong><?= $assignment['start'] !== '' ? $escape(substr($assignment['start'], 0, 5) . ' - ' . substr($assignment['end'], 0, 5)) : '—' ?></strong></td>
                                                 <td><?= $escape($assignment['location']) ?></td>
                                                 <td><span class="schedule-status <?= $escape($assignment['status']) ?>"><?= $assignment['status'] === 'unassigned' ? 'Chưa phân ca' : 'Đã phân ca · ' . ($assignment['status'] === 'active' ? 'Đang diễn ra' : ($assignment['status'] === 'upcoming' ? 'Sắp bắt đầu' : 'Hoàn thành')) ?></span></td>
-                                                <td><div class="schedule-row-actions"><?php if ($assignment['status'] === 'unassigned'): ?><button type="button" data-action="assign" title="Phân ca"><i class="bi bi-plus-lg"></i></button><?php else: ?><button type="button" data-action="edit" title="Chỉnh sửa"><i class="bi bi-pencil"></i></button><button type="button" data-action="cancel" title="Hủy ca"><i class="bi bi-trash3"></i></button><?php endif; ?></div></td>
+                                                <td><div class="schedule-row-actions"><?php if ($canAssignShifts && $assignment['status'] === 'unassigned'): ?><button type="button" data-action="assign" title="Phân ca"><i class="bi bi-plus-lg"></i></button><?php elseif ($canAssignShifts): ?><button type="button" data-action="edit" title="Chỉnh sửa"><i class="bi bi-pencil"></i></button><button type="button" data-action="cancel" title="Hủy ca"><i class="bi bi-trash3"></i></button><?php endif; ?></div></td>
                                             </tr>
                                         <?php endforeach; ?>
                                     <?php endif; ?>
@@ -330,6 +362,49 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                     <div class="overtime-feedback" id="leave-feedback" role="status" aria-live="polite"></div>
                     <div class="overtime-table-wrap"><table class="overtime-table"><thead><tr><th>Nhân viên</th><th>Bắt đầu</th><th>Kết thúc</th><th>Loại nghỉ</th><th>Lý do</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="admin-leave-rows"><tr><td colspan="7">Đang tải đơn nghỉ phép...</td></tr></tbody></table></div>
                 </section>
+            <?php elseif ($isRecruitment): ?>
+                <section class="data-card" aria-labelledby="recruitment-title">
+                    <div class="table-card-header workforce-card-header">
+                        <div><h2 id="recruitment-title">Đề xuất và vị trí tuyển dụng</h2><p>Quy trình: Trưởng phòng đề xuất → Phó Giám đốc xem xét → Giám đốc phê duyệt; HR quản lý vị trí đã mở.</p></div>
+                        <?php if ($hasPermission('recruitment.propose')): ?><button class="button button-primary" type="button" id="recruitment-open-form"><i class="bi bi-plus-lg"></i> Đề xuất tuyển dụng</button><?php endif; ?>
+                    </div>
+                    <p class="mapping-feedback" id="recruitment-feedback" role="status" aria-live="polite"></p>
+                    <div class="table-wrap">
+                        <table class="employee-table">
+                            <thead><tr><th>Vị trí</th><th>Phòng ban</th><th>Số lượng</th><th>Ứng viên</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                            <tbody id="recruitment-rows"><tr><td colspan="6">Đang tải đề xuất tuyển dụng...</td></tr></tbody>
+                        </table>
+                    </div>
+                </section>
+                <?php if ($hasPermission('recruitment.propose')): ?>
+                    <dialog class="workforce-dialog" id="recruitment-dialog">
+                        <form id="recruitment-form" method="dialog">
+                            <header><div><span class="page-kicker"><span></span> TUYỂN DỤNG</span><h2>Đề xuất vị trí tuyển dụng</h2><p>Đề xuất sẽ được chuyển qua bước xem xét và phê duyệt trước khi mở tuyển.</p></div><button class="dialog-close" type="button" data-close-recruitment aria-label="Đóng"><i class="bi bi-x-lg"></i></button></header>
+                            <label class="dialog-field">Phòng ban<select name="departmentId" required><option value="">Chọn phòng ban</option><?php foreach ($recruitmentDepartments as $department): ?><option value="<?= (int) $department['id'] ?>"><?= $escape($department['name']) ?></option><?php endforeach; ?></select></label>
+                            <label class="dialog-field">Vị trí cần tuyển<input name="positionName" type="text" maxlength="150" required></label>
+                            <label class="dialog-field">Số lượng<input name="quantity" type="number" min="1" max="500" value="1" required></label>
+                            <label class="dialog-field">Mô tả / lý do<textarea name="description" maxlength="5000" rows="4"></textarea></label>
+                            <p class="workforce-dialog-feedback" id="recruitment-dialog-feedback" role="status" aria-live="polite"></p>
+                            <footer class="dialog-actions"><button class="button button-light" type="button" data-close-recruitment>Hủy</button><button class="button button-primary" type="submit">Gửi đề xuất</button></footer>
+                        </form>
+                    </dialog>
+                <?php endif; ?>
+                <?php if ($hasPermission('recruitment.manage')): ?>
+                    <dialog class="workforce-dialog" id="recruitment-candidates-dialog">
+                        <form id="recruitment-candidate-form" method="dialog">
+                            <header><div><span class="page-kicker"><span></span> TUYỂN DỤNG</span><h2 id="recruitment-candidates-title">Ứng viên</h2><p>Thông tin ứng viên chỉ dành cho HR có quyền quản lý tuyển dụng.</p></div><button class="dialog-close" type="button" data-close-candidates aria-label="Đóng"><i class="bi bi-x-lg"></i></button></header>
+                            <label class="dialog-field">Họ tên<input name="fullName" type="text" maxlength="150" required></label>
+                            <label class="dialog-field">Email<input name="email" type="email" maxlength="190"></label>
+                            <label class="dialog-field">Số điện thoại<input name="phone" type="tel" maxlength="30"></label>
+                            <label class="dialog-field">Liên kết hồ sơ/CV<input name="cvUrl" type="url" maxlength="255"></label>
+                            <p class="workforce-dialog-feedback" id="candidate-feedback" role="status" aria-live="polite"></p>
+                            <footer class="dialog-actions"><button class="button button-light" type="button" data-close-candidates>Đóng</button><button class="button button-primary" type="submit">Thêm ứng viên</button></footer>
+                            <div class="table-wrap">
+                                <table class="employee-table"><thead><tr><th>Họ tên</th><th>Email</th><th>Điện thoại</th><th>Trạng thái</th><th></th></tr></thead><tbody id="recruitment-candidate-rows"></tbody></table>
+                            </div>
+                        </form>
+                    </dialog>
+                <?php endif; ?>
             <?php elseif ($section === 'overview'): ?>
                 <section class="summary-grid">
                     <article class="summary-card"><div class="summary-heading"><span class="summary-icon icon-blue"><i class="bi bi-people-fill"></i></span></div><p class="summary-label">Nhân viên</p><div class="summary-value"><?= count($employees) ?> <span>người</span></div></article>
@@ -376,7 +451,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                     <section class="data-card" aria-labelledby="workforce-employees-title">
                         <div class="table-card-header workforce-card-header">
                             <div><h2 id="workforce-employees-title">Danh sách nhân viên</h2><p>Thêm, cập nhật hồ sơ hoặc tạm ngừng nhân viên. Hồ sơ ngừng hoạt động vẫn được giữ để bảo toàn lịch sử.</p></div>
-                            <button class="button button-primary" type="button" id="add-workforce-employee"><i class="bi bi-person-plus"></i> Thêm nhân viên</button>
+                            <button class="button button-primary" type="button" id="add-workforce-employee" <?= $canManageEmployees ? '' : 'hidden' ?>><i class="bi bi-person-plus"></i> Thêm nhân viên</button>
                         </div>
                         <p class="mapping-feedback" id="employee-management-feedback" role="status" aria-live="polite"></p>
                         <div class="table-wrap">
@@ -397,8 +472,8 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                                 <td><?= $escape($employee['termination_date'] ?? '—') ?></td>
                                                 <td><span class="status-badge <?= $active ? 'status-complete' : 'status-incomplete' ?>"><?= $active ? 'Đang làm việc' : 'Ngừng hoạt động' ?></span></td>
                                                 <td class="workforce-row-actions">
-                                                    <button class="button button-outline" type="button" data-edit-employee>Sửa</button>
-                                                    <button class="button button-light" type="button" data-toggle-employee><?= $active ? 'Ngừng hoạt động' : 'Kích hoạt lại' ?></button>
+                                                    <?php if ($canManageEmployees): ?><button class="button button-outline" type="button" data-edit-employee>Sửa</button>
+                                                    <button class="button button-light" type="button" data-toggle-employee><?= $active ? 'Ngừng hoạt động' : 'Kích hoạt lại' ?></button><?php endif; ?>
                                                 </td>
                                             </tr>
                                         <?php endforeach; ?>
@@ -410,7 +485,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                     <section class="data-card" aria-labelledby="workforce-departments-title">
                         <div class="table-card-header workforce-card-header">
                             <div><h2 id="workforce-departments-title">Danh sách phòng ban</h2><p>Quản lý các phòng ban và nhân viên đang được gán.</p></div>
-                            <button class="button button-primary" type="button" id="add-workforce-department"><i class="bi bi-diagram-3"></i> Thêm phòng ban</button>
+                            <button class="button button-primary" type="button" id="add-workforce-department" <?= $canManageDepartments ? '' : 'hidden' ?>><i class="bi bi-diagram-3"></i> Thêm phòng ban</button>
                         </div>
                         <p class="mapping-feedback" id="department-management-feedback" role="status" aria-live="polite"></p>
                         <div class="table-wrap">
@@ -424,7 +499,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                             <tr data-department-row data-id="<?= (int) $department['id'] ?>" data-name="<?= $escape($department['name']) ?>" data-count="<?= (int) $department['employee_count'] ?>">
                                                 <td><?= $escape($department['name']) ?></td>
                                                 <td><?= (int) $department['employee_count'] ?></td>
-                                                <td class="workforce-row-actions"><button class="button button-outline" type="button" data-edit-department>Sửa</button><button class="button button-light" type="button" data-delete-department>Xóa</button></td>
+                                                <td class="workforce-row-actions"><?php if ($canManageDepartments): ?><button class="button button-outline" type="button" data-edit-department>Sửa</button><button class="button button-light" type="button" data-delete-department>Xóa</button><?php endif; ?></td>
                                             </tr>
                                         <?php endforeach; ?>
                                     <?php endif; ?>
@@ -574,7 +649,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                             <h2 id="employee-accounts-title">Tài khoản nhân viên</h2>
                             <p>Mỗi hồ sơ nhân viên chỉ được cấp một tài khoản. Mật khẩu được lưu dạng mã hóa và không thể xem lại.</p>
                         </div>
-                        <button class="button button-primary" type="button" id="add-employee-account" <?= $accountEmployees === [] ? 'disabled' : '' ?>><i class="bi bi-person-plus"></i> Thêm tài khoản</button>
+                        <button class="button button-primary" type="button" id="add-employee-account" <?= !$canManageAccounts ? 'hidden' : ($accountEmployees === [] ? 'disabled' : '') ?>><i class="bi bi-person-plus"></i> Thêm tài khoản</button>
                     </div>
                     <?php if ($accountEmployees === []): ?><p class="account-management-feedback">Không có nhân viên đang làm việc chưa được cấp tài khoản.</p><?php endif; ?>
                     <p class="account-management-feedback" id="employee-accounts-feedback" role="status" aria-live="polite"></p>
@@ -590,10 +665,10 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                             <td><?= $escape($account['code'] ?? '—') ?></td>
                                             <td><?= $escape($account['employee_name']) ?></td>
                                             <td><strong><?= $escape($account['username']) ?></strong></td>
-                                            <td class="workforce-row-actions">
+                                            <td class="workforce-row-actions"><?php if ($canManageAccounts): ?>
                                                 <button class="button button-outline" type="button" data-edit-account>Sửa</button>
                                                 <button class="button button-light" type="button" data-delete-account>Xóa</button>
-                                            </td>
+                                            <?php endif; ?></td>
                                         </tr>
                                     <?php endforeach; ?>
                                 <?php endif; ?>
@@ -635,7 +710,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                 <label class="dialog-field">Mã nhân viên<input id="employee-code" type="text" maxlength="32" autocomplete="off" required></label>
                 <label class="dialog-field">Họ và tên<input id="employee-name" type="text" maxlength="100" required></label>
                 <label class="dialog-field">Phòng ban<select id="employee-department"><option value="">Chưa phân công</option><?php foreach ($departments as $department): ?><option value="<?= (int) $department['id'] ?>"><?= $escape($department['name']) ?></option><?php endforeach; ?></select></label>
-                <label class="dialog-field">Chức vụ<input id="employee-position" type="text" maxlength="100"></label>
+                <label class="dialog-field">Chức vụ<input id="employee-position" type="text" maxlength="100" <?= in_array('positions.manage', $permissionCodes, true) ? '' : 'readonly' ?>></label>
                 <label class="dialog-field">Loại nhân viên<select id="employee-type" required><option value="FULLTIME">Fulltime</option><option value="INTERN">Intern</option></select></label>
                 <label class="dialog-field">Ngày nghỉ việc<input id="employee-termination-date" type="date"></label>
             </div>
@@ -681,6 +756,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
 <?php endif; ?>
 <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container" aria-live="polite"></div>
 <?php require PATH_VIEW . 'api-config.php'; ?>
+<script>window.lumiCinePermissions = <?= json_encode(array_values($permissionCodes), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <script src="assets/js/admin-section.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/admin-section.js') ?>" defer></script>
 <script src="assets/js/notification-badge.js" defer></script>
 <?php if ($isSchedule): ?>
@@ -690,12 +766,18 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
         <script>
             window.scheduleInitialData = <?= json_encode($scheduleAssignments, JSON_UNESCAPED_UNICODE) ?>;
             window.scheduleInitialShiftTypes = <?= json_encode($scheduleShiftTypes, JSON_UNESCAPED_UNICODE) ?>;
+            window.schedulePermissionConfig = {
+                canAssign: <?= $canAssignShifts ? 'true' : 'false' ?>,
+                canManageShiftTypes: <?= $canManageShiftTypes ? 'true' : 'false' ?>,
+            };
         </script>
         <script src="assets/js/schedule.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/schedule.js') ?>" defer></script>
     <?php endif; ?>
 <?php elseif ($isOvertime): ?>
     <script src="assets/js/overtime.js" defer></script>
     <script src="assets/js/leave.js" defer></script>
+<?php elseif ($isRecruitment): ?>
+    <script src="assets/js/recruitment.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/recruitment.js') ?>" defer></script>
 <?php elseif ($section === 'employees'): ?>
     <script src="assets/js/workforce-management.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/workforce-management.js') ?>" defer></script>
 <?php elseif ($section === 'accounts'): ?>

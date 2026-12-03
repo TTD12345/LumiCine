@@ -15,6 +15,9 @@
         approved: 'Đã duyệt',
         rejected: 'Từ chối',
     };
+    const permissions = Array.isArray(window.lumiCinePermissions)
+        ? window.lumiCinePermissions
+        : [];
     const toast = (message, isError = false) => {
         const region = document.getElementById('toast-region');
         if (!region) return;
@@ -326,8 +329,12 @@
             requestRows.innerHTML = '<tr><td colspan="7">Đang tải danh sách đơn...</td></tr>';
             try {
                 const [leaveResult, overtimeResult] = await Promise.all([
-                    window.lumiCineApi('leave', { query: { mine: 1 } }),
-                    window.lumiCineApi('overtime', { query: { mine: 1 } }),
+                    permissions.includes('leave.self.view')
+                        ? window.lumiCineApi('leave', { query: { view: 'self' } })
+                        : Promise.resolve({ requests: [] }),
+                    permissions.includes('overtime.self.view')
+                        ? window.lumiCineApi('overtime', { query: { view: 'self' } })
+                        : Promise.resolve({ requests: [] }),
                 ]);
                 requests = [
                     ...leaveResult.requests.map((request) => ({
@@ -378,7 +385,9 @@
                     String(now.getDate()).padStart(2, '0'),
                 ].join('-');
                 const [attendanceResult, notificationResult] = await Promise.all([
-                    window.lumiCineApi('attendance', { query: { date: today } }),
+                    permissions.includes('attendance.self.view')
+                        ? window.lumiCineApi('attendance', { query: { date: today } })
+                        : Promise.resolve({ record: {} }),
                     window.lumiCineApi('notifications'),
                 ]);
                 const items = [];

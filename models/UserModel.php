@@ -2,6 +2,19 @@
 
 class UserModel extends BaseModel
 {
+    public function isUserActive(int $userId): bool
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT is_active
+             FROM lumicine_users
+             WHERE id = :user_id
+             LIMIT 1'
+        );
+        $statement->execute(['user_id' => $userId]);
+
+        return (int) $statement->fetchColumn() === 1;
+    }
+
     public function listEmployeeAccounts(): array
     {
         return $this->pdo->query(

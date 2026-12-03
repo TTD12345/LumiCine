@@ -7,6 +7,7 @@ if (!defined('APP_BOOTSTRAPPED')) {
 $escape = static fn ($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $currentUserName = $escape($currentUser['display_name']);
 $currentUserInitials = $escape($currentUser['initials']);
+$hasPermission = static fn (string $code): bool => in_array($code, $permissionCodes, true);
 
 $sections = [
     'dashboard' => ['kicker' => 'TỔNG QUAN', 'title' => 'Tổng quan', 'description' => 'Thông tin ca làm, chấm công và đơn của bạn trong một nơi.'],
@@ -18,21 +19,17 @@ $sections = [
     'requests' => ['kicker' => 'YÊU CẦU CỦA TÔI', 'title' => 'Đơn của tôi', 'description' => 'Theo dõi trạng thái xử lý các đơn bạn đã gửi.'],
     'notifications' => ['kicker' => 'CẬP NHẬT CÁ NHÂN', 'title' => 'Thông báo', 'description' => 'Nhận cập nhật khi quản lý phân ca hoặc xử lý đơn của bạn.'],
     'profile' => ['kicker' => 'HỒ SƠ CÁ NHÂN', 'title' => 'Hồ sơ cá nhân', 'description' => 'Xem hồ sơ, cập nhật thông tin liên hệ và đổi mật khẩu.'],
-    'schedule' => ['kicker' => 'LỊCH LÀM VIỆC', 'title' => 'Lịch làm việc', 'description' => 'Xem lịch làm việc cá nhân.'],
-    'employees' => ['kicker' => 'DANH SÁCH NHÂN VIÊN', 'title' => 'Nhân viên', 'description' => 'Thông tin nhân viên trong tổ chức.'],
-    'reports' => ['kicker' => 'BÁO CÁO', 'title' => 'Báo cáo', 'description' => 'Thống kê và báo cáo hoạt động nhân sự.'],
+    'schedule' => ['kicker' => 'LỊCH CÁ NHÂN', 'title' => 'Lịch làm việc của tôi', 'description' => 'Theo dõi ca được phân công cho hồ sơ cá nhân của bạn.'],
 ];
 $page = $sections[$section] ?? $sections['dashboard'];
 $mustChangePassword = !empty($currentUser['must_change_password']);
-$adminRoles = ['accountant', 'hr', 'chairman'];
-$notificationTarget = in_array($currentUser['role'], $adminRoles, true)
-    ? '?action=admin-overtime'
-    : '?action=notifications';
+$notificationTarget = '?action=notifications';
 $isOvertime = $section === 'overtime';
 $isLeave = $section === 'leave';
 $isTimesheet = $section === 'timesheet';
 $isRequests = $section === 'requests';
 $isProfile = $section === 'profile';
+$isSchedule = in_array($section, ['schedule', 'shift'], true);
 $isNotifications = $section === 'notifications';
 $employeeProfile = $employeeProfile ?? [
     'employee_code' => $currentUser['employee_code'] ?? '',
@@ -56,8 +53,6 @@ $profileBirthDate = !empty($employeeProfile['birth_date'])
 $profileHireDate = !empty($employeeProfile['hire_date'])
     ? date('d/m/Y', strtotime($employeeProfile['hire_date']))
     : 'Chưa cập nhật';
-$employeeCount = count($employeeRecords);
-$shiftCount = count($employeeShifts);
 $todayWorkMinutes = 0;
 if (!empty($attendanceToday['check_in'])) {
     $checkInTime = strtotime(date('Y-m-d') . ' ' . $attendanceToday['check_in']);
@@ -74,7 +69,9 @@ $formatHours = static function (int $minutes): string {
     $remainingMinutes = $minutes % 60;
     return $remainingMinutes > 0 ? $hours . ' giờ ' . $remainingMinutes . ' phút' : $hours . ' giờ';
 };
-$attendanceSummary = !$attendanceToday
+$attendanceSummary = !$hasPermission('attendance.self.view')
+    ? 'Chưa được cấp quyền xem chấm công'
+    : (!$attendanceToday
     ? 'Chưa liên kết hồ sơ'
     : (!$attendanceToday['has_assignment']
         ? 'Chưa có phân ca'
@@ -84,7 +81,7 @@ $attendanceSummary = !$attendanceToday
                 ? (($attendanceToday['late_minutes'] ?? 0) > 0 ? 'Đi muộn · Đã hoàn thành' : 'Đã hoàn thành')
                 : ($attendanceToday['check_in'] !== ''
                     ? (($attendanceToday['late_minutes'] ?? 0) > 0 ? 'Đi muộn · Đang làm việc' : 'Đang làm việc')
-                    : 'Chưa bắt đầu'))));
+                    : 'Chưa bắt đầu')))));
 ?>
 <!DOCTYPE html>
 <html lang="vi">
@@ -103,21 +100,20 @@ $attendanceSummary = !$attendanceToday
         <a class="employee-brand" href="?action=dashboard"><span class="brand-icon"><i class="bi bi-buildings-fill"></i></span><span class="brand-title">LumiCine</span></a>
         <p class="nav-caption">TỔNG QUAN</p>
         <nav class="employee-nav">
-            <a class="employee-nav-link <?= $section === 'dashboard' ? 'active' : '' ?>" href="?action=dashboard"><i class="bi bi-grid-1x2"></i><span>Tổng quan</span></a>
-            <a class="employee-nav-link <?= $section === 'attendance' ? 'active' : '' ?>" href="?action=attendance"><i class="bi bi-fingerprint"></i><span>Chấm công</span></a>
-            <a class="employee-nav-link <?= $isTimesheet ? 'active' : '' ?>" href="?action=timesheet"><i class="bi bi-calendar2-week"></i><span>Bảng công</span></a>
-            <a class="employee-nav-link <?= $isLeave ? 'active' : '' ?>" href="?action=leave"><i class="bi bi-calendar2-minus"></i><span>Xin nghỉ phép</span></a>
-            <a class="employee-nav-link <?= $isOvertime ? 'active' : '' ?>" href="?action=overtime"><i class="bi bi-clock-history"></i><span>Đăng ký tăng ca</span></a>
-            <a class="employee-nav-link <?= $isRequests ? 'active' : '' ?>" href="?action=requests"><i class="bi bi-inboxes"></i><span>Đơn của tôi</span></a>
-            <a class="employee-nav-link <?= $isNotifications ? 'active' : '' ?>" href="<?= $escape($notificationTarget) ?>"><i class="bi bi-bell"></i><span>Thông báo</span></a>
-            <a class="employee-nav-link <?= $isProfile ? 'active' : '' ?>" href="?action=profile"><i class="bi bi-person-circle"></i><span>Hồ sơ cá nhân</span></a>
+            <a class="employee-nav-link <?= $section === 'dashboard' ? 'active' : '' ?>" href="?action=dashboard"><i class="bi bi-grid-1x2"></i><span>Trang Nhân viên</span></a>
+            <?php if ($hasPermission('attendance.self.view')): ?><a class="employee-nav-link <?= $section === 'attendance' ? 'active' : '' ?>" href="?action=attendance"><i class="bi bi-fingerprint"></i><span>Chấm công</span></a><?php endif; ?>
+            <?php if ($hasPermission('timesheet.self.view')): ?><a class="employee-nav-link <?= $isTimesheet ? 'active' : '' ?>" href="?action=timesheet"><i class="bi bi-calendar2-week"></i><span>Bảng công</span></a><?php endif; ?>
+            <?php if ($hasPermission('leave.self.view') || $hasPermission('leave.submit')): ?><a class="employee-nav-link <?= $isLeave ? 'active' : '' ?>" href="?action=leave"><i class="bi bi-calendar2-minus"></i><span>Xin nghỉ phép</span></a><?php endif; ?>
+            <?php if ($hasPermission('overtime.self.view') || $hasPermission('overtime.submit')): ?><a class="employee-nav-link <?= $isOvertime ? 'active' : '' ?>" href="?action=overtime"><i class="bi bi-clock-history"></i><span>Đăng ký tăng ca</span></a><?php endif; ?>
+            <?php if ($hasPermission('leave.self.view') || $hasPermission('overtime.self.view')): ?><a class="employee-nav-link <?= $isRequests ? 'active' : '' ?>" href="?action=requests"><i class="bi bi-inboxes"></i><span>Đơn của tôi</span></a><?php endif; ?>
+            <?php if ($hasPermission('notifications.self')): ?><a class="employee-nav-link <?= $isNotifications ? 'active' : '' ?>" href="<?= $escape($notificationTarget) ?>"><i class="bi bi-bell"></i><span>Thông báo</span></a><?php endif; ?>
+            <?php if ($hasPermission('profile.self.view')): ?><a class="employee-nav-link <?= $isProfile ? 'active' : '' ?>" href="?action=profile"><i class="bi bi-person-circle"></i><span>Hồ sơ cá nhân</span></a><?php endif; ?>
             <p class="nav-caption nav-caption-spaced">LỊCH LÀM VIỆC</p>
-            <a class="employee-nav-link <?= $section === 'schedule' ? 'active' : '' ?>" href="?action=schedule"><i class="bi bi-calendar-week"></i><span>Lịch làm việc</span></a>
-            <a class="employee-nav-link <?= $section === 'shift' ? 'active' : '' ?>" href="?action=shift"><i class="bi bi-clock"></i><span>Ca làm việc</span></a>
+            <?php if ($hasPermission('dashboard.view')): ?><a class="employee-nav-link <?= $isSchedule ? 'active' : '' ?>" href="?action=schedule"><i class="bi bi-calendar-week"></i><span>Lịch/ca của tôi</span></a><?php endif; ?>
         </nav>
         <div class="employee-sidebar-bottom">
-            <?php if (in_array($currentUser['role'], ['accountant', 'hr', 'chairman'], true)): ?>
-                <a class="employee-admin-link" href="admin.php"><i class="bi bi-shield-lock"></i> Trang quản trị LumiCine</a>
+            <?php if ($managementLandingAction !== null): ?>
+                <a class="employee-admin-link" href="?action=<?= $escape($managementLandingAction) ?>"><i class="bi bi-shield-lock"></i> Khu vực quản lý</a>
             <?php endif; ?>
             <form class="employee-logout-form" action="index.php?action=logout" method="post"><input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>"><button class="employee-logout-button" type="submit"><i class="bi bi-box-arrow-right"></i> Đăng xuất</button></form>
         </div>
@@ -127,7 +123,7 @@ $attendanceSummary = !$attendanceToday
         <header class="employee-topbar">
             <div class="topbar-leading"><button class="mobile-menu" type="button" id="mobile-menu-button" aria-label="Mở menu"><i class="bi bi-list"></i></button><div><strong><?= $escape($page['title']) ?></strong><div class="breadcrumbs"><a href="?action=dashboard">Trang chủ</a><i class="bi bi-chevron-right"></i><span><?= $escape($page['title']) ?></span></div></div></div>
             <div class="topbar-trailing">
-                <button class="notification-button" type="button" id="notifications-button" data-notification-url="<?= $escape($notificationTarget) ?>" aria-label="Thông báo"><i class="bi bi-bell"></i><span id="notification-indicator" hidden></span></button>
+                <?php if ($hasPermission('notifications.self')): ?><button class="notification-button" type="button" id="notifications-button" data-notification-url="<?= $escape($notificationTarget) ?>" aria-label="Thông báo"><i class="bi bi-bell"></i><span id="notification-indicator" hidden></span></button><?php endif; ?>
                 <span class="topbar-divider"></span>
                 <div class="topbar-account">
                     <button class="topbar-profile" type="button" id="account-menu-button" aria-haspopup="menu" aria-expanded="false"><span class="profile-avatar"><?= $currentUserInitials ?></span><span class="topbar-profile-copy"><strong><?= $currentUserName ?></strong><small><?= $escape($roleLabel) ?></small></span><i class="bi bi-chevron-down"></i></button>
@@ -146,7 +142,7 @@ $attendanceSummary = !$attendanceToday
                 </section>
             <?php elseif ($isLeave): ?>
                 <section class="overtime-card" id="leave" aria-labelledby="leave-title">
-                    <div class="overtime-heading"><div><h2 id="leave-title">Đăng ký nghỉ phép</h2><p>Gửi thời gian và lý do nghỉ để quản trị viên xem xét.</p></div><?php if ($canSubmitOvertime): ?><button class="overtime-button overtime-button-primary" type="button" id="leave-open-form"><i class="bi bi-plus-lg"></i> Tạo đơn nghỉ phép</button><?php endif; ?></div>
+                    <div class="overtime-heading"><div><h2 id="leave-title">Đăng ký nghỉ phép</h2><p>Gửi thời gian và lý do nghỉ để quản trị viên xem xét.</p></div><?php if ($canSubmitLeave): ?><button class="overtime-button overtime-button-primary" type="button" id="leave-open-form"><i class="bi bi-plus-lg"></i> Tạo đơn nghỉ phép</button><?php endif; ?></div>
                     <p class="overtime-note">Chỉ được hủy đơn khi đơn vẫn đang chờ duyệt.</p>
                     <div class="overtime-feedback" id="leave-feedback" role="status" aria-live="polite"></div>
                     <div class="overtime-table-wrap"><table class="overtime-table"><thead><tr><th>Thời gian nghỉ</th><th>Loại nghỉ</th><th>Lý do</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="employee-leave-rows"><tr><td colspan="5">Đang tải đơn nghỉ phép...</td></tr></tbody></table></div>
@@ -161,14 +157,12 @@ $attendanceSummary = !$attendanceToday
                     <div class="welcome-status"><span>Trạng thái hôm nay</span><strong><?= $escape($attendanceSummary) ?></strong></div>
                 </section>
                 <section class="employee-stats dashboard-stats">
-                    <article class="stat-card"><div class="stat-top"><span>Giờ vào</span><i class="bi bi-box-arrow-in-right"></i></div><strong><?= $escape($attendanceToday['check_in'] ?? '') ?: '—' ?></strong><small>chấm công vào</small></article>
-                    <article class="stat-card"><div class="stat-top"><span>Giờ ra</span><i class="bi bi-box-arrow-right"></i></div><strong><?= $escape($attendanceToday['check_out'] ?? '') ?: '—' ?></strong><small>chấm công ra</small></article>
-                    <article class="stat-card"><div class="stat-top"><span>Tổng giờ làm hôm nay</span><i class="bi bi-hourglass-split"></i></div><strong><?= $escape($formatHours($todayWorkMinutes)) ?></strong><small>theo dữ liệu chấm công</small></article>
-                    <article class="stat-card"><div class="stat-top"><span>Ngày công tháng này</span><i class="bi bi-calendar2-check"></i></div><strong><?= (int) $employeeTimesheet['summary']['work_days'] ?></strong><small>ngày hoàn thành ca</small></article>
-                    <article class="stat-card"><div class="stat-top"><span>Tăng ca tháng này</span><i class="bi bi-clock-history"></i></div><strong><?= $escape($formatHours((int) $employeeTimesheet['summary']['overtime_minutes'])) ?></strong><small>chỉ tính đơn đã duyệt</small></article>
-                    <article class="stat-card"><div class="stat-top"><span>Ngày nghỉ tháng này</span><i class="bi bi-calendar2-minus"></i></div><strong><?= (int) $employeeTimesheet['summary']['leave_days'] ?></strong><small>ngày nghỉ được duyệt</small></article>
+                    <?php if ($hasPermission('attendance.self.view')): ?><article class="stat-card"><div class="stat-top"><span>Giờ vào</span><i class="bi bi-box-arrow-in-right"></i></div><strong><?= $escape($attendanceToday['check_in'] ?? '') ?: '—' ?></strong><small>chấm công vào</small></article><article class="stat-card"><div class="stat-top"><span>Giờ ra</span><i class="bi bi-box-arrow-right"></i></div><strong><?= $escape($attendanceToday['check_out'] ?? '') ?: '—' ?></strong><small>chấm công ra</small></article><article class="stat-card"><div class="stat-top"><span>Tổng giờ làm hôm nay</span><i class="bi bi-hourglass-split"></i></div><strong><?= $escape($formatHours($todayWorkMinutes)) ?></strong><small>theo dữ liệu chấm công</small></article><?php endif; ?>
+                    <?php if ($hasPermission('timesheet.self.view')): ?><article class="stat-card"><div class="stat-top"><span>Ngày công tháng này</span><i class="bi bi-calendar2-check"></i></div><strong><?= (int) $employeeTimesheet['summary']['work_days'] ?></strong><small>ngày hoàn thành ca</small></article><?php endif; ?>
+                    <?php if ($hasPermission('overtime.self.view') && $hasPermission('timesheet.self.view')): ?><article class="stat-card"><div class="stat-top"><span>Tăng ca tháng này</span><i class="bi bi-clock-history"></i></div><strong><?= $escape($formatHours((int) $employeeTimesheet['summary']['overtime_minutes'])) ?></strong><small>chỉ tính đơn đã duyệt</small></article><?php endif; ?>
+                    <?php if ($hasPermission('leave.self.view') && $hasPermission('timesheet.self.view')): ?><article class="stat-card"><div class="stat-top"><span>Ngày nghỉ tháng này</span><i class="bi bi-calendar2-minus"></i></div><strong><?= (int) $employeeTimesheet['summary']['leave_days'] ?></strong><small>ngày nghỉ được duyệt</small></article><?php endif; ?>
                 </section>
-                <section class="schedule-card dashboard-attendance-card"><div class="schedule-heading"><div><h2>Chấm công hôm nay</h2><p>Thời gian chấm công theo hồ sơ cá nhân của bạn.</p></div><a class="employee-text-link" href="?action=attendance">Đến chấm công <i class="bi bi-arrow-up-right"></i></a></div><div class="today-attendance-summary"><div><span>Giờ vào</span><strong><?= $escape($attendanceToday['check_in'] ?? '') ?: 'Chưa ghi nhận' ?></strong></div><div><span>Giờ ra</span><strong><?= $escape($attendanceToday['check_out'] ?? '') ?: 'Chưa ghi nhận' ?></strong></div><div><span>Trạng thái</span><strong><?= $escape($attendanceSummary) ?></strong></div></div></section>
+                <?php if ($hasPermission('attendance.self.view')): ?><section class="schedule-card dashboard-attendance-card"><div class="schedule-heading"><div><h2>Chấm công hôm nay</h2><p>Thời gian chấm công theo hồ sơ cá nhân của bạn.</p></div><a class="employee-text-link" href="?action=attendance">Đến chấm công <i class="bi bi-arrow-up-right"></i></a></div><div class="today-attendance-summary"><div><span>Giờ vào</span><strong><?= $escape($attendanceToday['check_in'] ?? '') ?: 'Chưa ghi nhận' ?></strong></div><div><span>Giờ ra</span><strong><?= $escape($attendanceToday['check_out'] ?? '') ?: 'Chưa ghi nhận' ?></strong></div><div><span>Trạng thái</span><strong><?= $escape($attendanceSummary) ?></strong></div></div></section><?php endif; ?>
             <?php elseif ($isTimesheet): ?>
                 <section class="schedule-card personal-timesheet">
                     <div class="schedule-heading">
@@ -214,13 +208,13 @@ $attendanceSummary = !$attendanceToday
                         <div><dt>Ngày sinh</dt><dd><?= $escape($profileBirthDate) ?></dd></div>
                         <div><dt>Phòng ban</dt><dd><?= $escape($employeeProfile['department'] ?: 'Chưa cập nhật') ?></dd></div><div><dt>Chức vụ</dt><dd><?= $escape($employeeProfile['position'] ?: 'Chưa cập nhật') ?></dd></div><div><dt>Ngày vào làm</dt><dd><?= $escape($profileHireDate) ?></dd></div>
                     </dl></div>
-                    <?php if ($currentUser['role'] === 'employee' && $employeeId !== null && !$mustChangePassword): ?>
+                    <?php if ($hasPermission('profile.self.update') && $employeeId !== null && !$mustChangePassword): ?>
                         <form id="employee-profile-form" class="profile-form"><div><label for="profile-phone">Số điện thoại</label><input id="profile-phone" name="phone" type="tel" maxlength="30" value="<?= $escape($employeeProfile['phone'] ?? '') ?>" autocomplete="tel"></div><div><label for="profile-email">Email</label><input id="profile-email" name="email" type="email" maxlength="190" value="<?= $escape($employeeProfile['email'] ?? '') ?>" autocomplete="email"></div><p class="profile-form-note">Bạn chỉ có thể tự cập nhật số điện thoại và email. Họ tên, mã nhân viên, phòng ban, chức vụ và ngày công do quản lý hồ sơ cập nhật.</p><div class="profile-form-actions"><span id="profile-feedback" role="status" aria-live="polite"></span><button class="primary-button" type="submit">Lưu thông tin liên hệ</button></div></form>
                     <?php else: ?>
                         <p class="profile-form-note profile-readonly-note">Thông tin hồ sơ chỉ đọc trong không gian này.</p>
                     <?php endif; ?>
                 </section>
-                <?php if ($currentUser['role'] === 'employee'): ?>
+                <?php if (!$mustChangePassword): ?>
                     <div class="profile-password-toggle">
                         <button class="primary-button" id="toggle-password-form" type="button" aria-expanded="false" aria-controls="employee-password-card">
                             <i class="bi bi-key"></i><span data-password-toggle-label>Đổi mật khẩu</span>
@@ -237,12 +231,8 @@ $attendanceSummary = !$attendanceToday
                         </form>
                     </section>
                 <?php endif; ?>
-            <?php elseif ($section === 'shift'): ?>
+            <?php elseif ($isSchedule): ?>
                 <section class="schedule-card"><div class="schedule-heading"><div><h2>Ca làm việc hôm nay</h2><p>Danh sách ca được phân công cho nhân viên.</p></div></div><div class="employee-table-wrap"><table class="employee-table"><thead><tr><th>Nhân viên</th><th>Bộ phận</th><th>Thời gian</th><th>Địa điểm</th><th>Trạng thái</th></tr></thead><tbody><?php foreach ($employeeShifts as $shift): ?><tr><td><?= $escape($shift['name']) ?></td><td><?= $escape($shift['department']) ?></td><td><?= $escape(substr($shift['start'], 0, 5)) ?> – <?= $escape(substr($shift['end'], 0, 5)) ?></td><td><?= $escape($shift['location']) ?></td><td><span class="shift-status <?= $escape($shift['status']) ?>"><?= $escape(['active' => 'Đang diễn ra', 'upcoming' => 'Sắp bắt đầu', 'completed' => 'Hoàn thành'][$shift['status']]) ?></span></td></tr><?php endforeach; ?><?php if (!$employeeShifts): ?><tr><td colspan="5">Chưa có ca làm việc được phân công hôm nay.</td></tr><?php endif; ?></tbody></table></div></section>
-            <?php elseif ($section === 'employees'): ?>
-                <section class="schedule-card"><div class="schedule-heading"><div><h2>Danh sách nhân viên</h2><p>Thông tin nhân viên trong tổ chức.</p></div></div><div class="employee-table-wrap"><table class="employee-table"><thead><tr><th>Mã NV</th><th>Nhân viên</th><th>Bộ phận</th><th>Chức vụ</th></tr></thead><tbody><?php foreach ($employeeRecords as $employee): ?><tr><td><?= $escape($employee['code']) ?></td><td><?= $escape($employee['name']) ?></td><td><?= $escape($employee['department']) ?></td><td><?= $escape($employee['position']) ?></td></tr><?php endforeach; ?><?php if (!$employeeRecords): ?><tr><td colspan="4">Chưa có nhân viên đang hoạt động.</td></tr><?php endif; ?></tbody></table></div></section>
-            <?php elseif ($section === 'reports'): ?>
-                <section class="employee-stats"><article class="stat-card"><div class="stat-top"><span>Tổng nhân viên</span><i class="bi bi-person-vcard"></i></div><strong><?= $employeeCount ?></strong><small>nhân viên</small></article><article class="stat-card"><div class="stat-top"><span>Ca hôm nay</span><i class="bi bi-clock"></i></div><strong><?= $shiftCount ?></strong><small>ca đã phân công</small></article><article class="stat-card"><div class="stat-top"><span>Đơn tăng ca</span><i class="bi bi-hourglass-split"></i></div><strong><?= $overtimeCount ?></strong><small>đơn</small></article></section>
             <?php else: ?>
                 <section class="schedule-card section-placeholder"><div class="schedule-heading"><div><h2><?= $escape($page['title']) ?></h2><p>Nội dung chức năng đang sẵn sàng trên trang riêng này.</p></div></div></section>
             <?php endif; ?>
@@ -252,7 +242,7 @@ $attendanceSummary = !$attendanceToday
 <?php if ($isOvertime && $canSubmitOvertime): ?>
 <dialog class="shift-dialog overtime-dialog" id="overtime-dialog" aria-labelledby="overtime-dialog-title"><form id="overtime-form"><header class="dialog-heading"><div><span class="page-kicker">ĐĂNG KÝ LÀM THÊM</span><h2 id="overtime-dialog-title">Đơn đăng ký tăng ca</h2><p>Thông tin nhân viên: <strong id="overtime-employee-name"><?= $currentUserName ?></strong></p><p>Chỉ đăng ký ngoài giờ hành chính 08:00 - 17:00. Ca tăng ca chỉ được tạo sau khi quản trị viên duyệt.</p></div><button class="dialog-close" type="button" id="overtime-close-form" aria-label="Đóng"><i class="bi bi-x-lg"></i></button></header><div class="dialog-grid"><label class="dialog-field">Bắt đầu tăng ca<input name="start" type="datetime-local" required></label><label class="dialog-field">Kết thúc tăng ca<input name="end" type="datetime-local" required></label><div class="duration-preview full">Tổng thời gian đăng ký: <strong id="overtime-duration">—</strong></div><label class="dialog-field full">Lý do tăng ca<textarea name="reason" required minlength="5" maxlength="800" rows="3"></textarea></label><label class="dialog-field full">Ghi chú (không bắt buộc)<textarea name="note" maxlength="180" rows="2"></textarea></label></div><footer class="dialog-actions"><button class="secondary-button" type="button" id="overtime-cancel-form">Hủy</button><button class="primary-button" type="submit">Gửi đơn</button></footer></form></dialog>
 <?php endif; ?>
-<?php if ($isLeave && $canSubmitOvertime): ?>
+<?php if ($isLeave && $canSubmitLeave): ?>
 <dialog class="shift-dialog overtime-dialog" id="leave-dialog" aria-labelledby="leave-dialog-title">
     <form id="leave-form">
         <header class="dialog-heading"><div><span class="page-kicker">NGHỈ PHÉP</span><h2 id="leave-dialog-title">Đơn đăng ký nghỉ phép</h2><p>Thông tin nhân viên: <strong><?= $currentUserName ?></strong></p></div><button class="dialog-close" type="button" id="leave-close-form" aria-label="Đóng"><i class="bi bi-x-lg"></i></button></header>
@@ -276,6 +266,7 @@ $attendanceSummary = !$attendanceToday
 </dialog>
 <?php endif; ?>
 <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
+<script>window.lumiCinePermissions = <?= json_encode(array_values($permissionCodes), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <?php require PATH_VIEW . 'api-config.php'; ?>
 <script src="assets/js/employee-section.js" defer></script>
 <script src="assets/js/notification-badge.js" defer></script>

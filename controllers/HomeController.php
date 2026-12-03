@@ -2,59 +2,103 @@
 
 class HomeController
 {
+    private const PERSONAL_PORTAL_PERMISSIONS = [
+        'attendance.self',
+        'attendance.self.view',
+        'timesheet.self.view',
+        'leave.submit',
+        'leave.self.view',
+        'overtime.submit',
+        'overtime.self.view',
+        'profile.self.view',
+        'profile.self.update',
+    ];
+
+    private const MANAGEMENT_LANDING_PERMISSIONS = [
+        'overview' => ['dashboard.view'],
+        'employees' => ['employees.view'],
+        'accounts' => ['accounts.view', 'accounts.manage'],
+        'schedule' => ['shifts.view', 'shift.assign', 'schedule.rules.manage'],
+        'attendance' => ['attendance.view', 'attendance.manage'],
+        'overtime' => [
+            'leave.view', 'leave.receive', 'leave.confirm', 'leave.approve',
+            'overtime.view', 'overtime.receive', 'overtime.confirm', 'overtime.approve',
+        ],
+        'recruitment' => [
+            'recruitment.view', 'recruitment.manage', 'recruitment.propose',
+            'recruitment.review', 'recruitment.approve',
+        ],
+        'reports' => ['reports.view'],
+        'settings' => ['settings.manage'],
+    ];
+
     private const ROLE_LABELS = [
         'employee' => 'Nhân viên',
         'accountant' => 'Kế toán',
         'hr' => 'HR',
         'chairman' => 'Chủ tịch',
+        'deputy_chairman' => 'Phó Chủ tịch',
+        'director' => 'Giám đốc',
+        'deputy_director' => 'Phó Giám đốc',
+        'department_head' => 'Trưởng phòng',
+        'department_deputy' => 'Phó phòng',
     ];
-
-    private const ADMIN_ROLES = ['accountant', 'hr', 'chairman'];
 
     public function index()
     {
-        $currentUser = $this->requireUser();
-        $workforce = new WorkforceModel();
-        $isAdmin = in_array($currentUser['role'], self::ADMIN_ROLES, true);
-        $employeeId = $workforce->findEmployeeIdByUserEmployeeId(
-            isset($currentUser['employee_id']) ? (int) $currentUser['employee_id'] : null
-        ) ?? $workforce->findEmployeeIdByCode($currentUser['employee_code'] ?? null);
-        if (!$isAdmin && $employeeId === null) {
-            $this->showEmployeeMappingRequired();
-            return;
-        }
-
-        $initialDate = date('Y-m-d');
-        $shifts = $workforce->listAssignments(
-            $initialDate,
-            $isAdmin ? null : $employeeId,
-            !$isAdmin
-        );
-        $employees = $isAdmin ? $workforce->listEmployees() : [];
-        $canManageShifts = $isAdmin;
-        $roleLabel = self::ROLE_LABELS[$currentUser['role']];
-        $csrfToken = $this->csrfToken();
-        require_once PATH_VIEW . 'main.php';
+        $this->requireUser();
+        $this->redirectForRole();
     }
 
 
     public function admin()
     {
         $currentUser = $this->requireUser();
-        if (!in_array($currentUser['role'], self::ADMIN_ROLES, true)) {
-            http_response_code(403);
-            $csrfToken = $this->csrfToken();
-            require_once PATH_VIEW . 'forbidden.php';
+        $authorization = new AuthorizationModel();
+        $permissionCodes = $authorization->permissionCodes((int) $currentUser['id']);
+        if (!in_array('dashboard.view', $permissionCodes, true)) {
+            $this->showForbidden();
             return;
         }
+        if (!in_array('attendance.view', $permissionCodes, true)) {
+            if (in_array('reports.view', $permissionCodes, true)) {
+                header('Location: index.php?action=admin-reports');
+                exit;
+            }
+            $this->showForbidden();
+            return;
+        }
+        $workforce = new WorkforceModel();
+        $employeeId = $workforce->findEmployeeIdByUserEmployeeId(
+            isset($currentUser['employee_id']) ? (int) $currentUser['employee_id'] : null
+        ) ?? $workforce->findEmployeeIdByCode($currentUser['employee_code'] ?? null);
 
         $month = filter_input(INPUT_GET, 'month', FILTER_VALIDATE_INT);
         $year = filter_input(INPUT_GET, 'year', FILTER_VALIDATE_INT);
         $month = ($month !== false && $month >= 1 && $month <= 12) ? $month : (int) date('n');
         $year = ($year !== false && $year >= 2020 && $year <= 2100) ? $year : (int) date('Y');
-        $workforce = new WorkforceModel();
+        $scope = $authorization->scopeForUser(
+            (int) $currentUser['id'],
+            (string) $currentUser['role'],
+            $employeeId
+        );
+        $scopeDepartmentIds = $scope['company'] ? null : $scope['department_ids'];
+        $scopeEmployeeIds = $scope['company']
+            ? null
+            : array_values(array_unique(array_merge(
+                $scope['employee_ids'],
+                $employeeId === null ? [] : [$employeeId]
+            )));
+        $hasEmployeePortal = $employeeId !== null
+            && $this->hasEmployeePortalAccess($permissionCodes);
+        $managementLandingAction = $this->managementLandingAction($permissionCodes);
         $payrollStartDay = $workforce->payrollStartDay();
-        $employees = $workforce->attendanceReport($month, $year);
+        $employees = $workforce->attendanceReport(
+            $month,
+            $year,
+            $scopeDepartmentIds,
+            $scopeEmployeeIds
+        );
         $roleLabel = self::ROLE_LABELS[$currentUser['role']];
         $csrfToken = $this->csrfToken();
         require_once PATH_VIEW . 'admin.php';
@@ -64,6 +108,12 @@ class HomeController
     {
         $currentUser = $this->requireUser();
         $workforce = new WorkforceModel();
+        $authorization = new AuthorizationModel();
+        if (!$authorization->hasPermission((int) $currentUser['id'], 'attendance.self.view')) {
+            $this->showForbidden();
+            return;
+        }
+        $permissionCodes = $authorization->permissionCodes((int) $currentUser['id']);
         $employeeId = $workforce->findEmployeeIdByUserEmployeeId(
             isset($currentUser['employee_id']) ? (int) $currentUser['employee_id'] : null
         ) ?? $workforce->findEmployeeIdByCode($currentUser['employee_code'] ?? null);
@@ -72,6 +122,8 @@ class HomeController
             return;
         }
         $roleLabel = self::ROLE_LABELS[$currentUser['role']];
+        $hasEmployeePortal = $this->hasEmployeePortalAccess($permissionCodes);
+        $managementLandingAction = $this->managementLandingAction($permissionCodes);
         $csrfToken = $this->csrfToken();
         require_once PATH_VIEW . 'attendance.php';
     }
@@ -79,44 +131,72 @@ class HomeController
     public function employeeSection(string $section)
     {
         $currentUser = $this->requireUser();
+        $authorization = new AuthorizationModel();
+        $permissionCodes = $authorization->permissionCodes((int) $currentUser['id']);
         $workforce = new WorkforceModel();
-        $isAdmin = in_array($currentUser['role'], self::ADMIN_ROLES, true);
         $employeeId = $workforce->findEmployeeIdByUserEmployeeId(
             isset($currentUser['employee_id']) ? (int) $currentUser['employee_id'] : null
         ) ?? $workforce->findEmployeeIdByCode($currentUser['employee_code'] ?? null);
-        if (!$isAdmin && $employeeId === null) {
+        if (
+            !in_array('dashboard.view', $permissionCodes, true)
+            || !$this->hasEmployeePortalAccess($permissionCodes)
+        ) {
+            $this->showForbidden();
+            return;
+        }
+        if ($employeeId === null) {
             $this->showEmployeeMappingRequired();
             return;
         }
-        if (!$isAdmin && in_array($section, ['employees', 'reports'], true)) {
-            http_response_code(403);
-            $csrfToken = $this->csrfToken();
-            require_once PATH_VIEW . 'forbidden.php';
+        $requiredPermission = [
+            'dashboard' => ['dashboard.view'],
+            'timesheet' => ['timesheet.self.view'],
+            'shift' => ['dashboard.view'],
+            'schedule' => ['dashboard.view'],
+            'overtime' => ['overtime.self.view', 'overtime.submit'],
+            'leave' => ['leave.self.view', 'leave.submit'],
+            'requests' => ['leave.self.view', 'overtime.self.view'],
+            'notifications' => ['notifications.self'],
+            'profile' => ['profile.self.view'],
+        ][$section] ?? null;
+        if ($requiredPermission === null) {
+            http_response_code(404);
             return;
         }
-        $employeeRecords = $isAdmin ? $workforce->listEmployees() : [];
-        $employeeShifts = $workforce->listAssignments(
-            date('Y-m-d'),
-            $isAdmin ? null : $employeeId,
-            !$isAdmin
-        );
-        $overtimeRequests = $workforce->overtimeRequests($isAdmin ? null : $employeeId);
-        $overtimeCount = count($overtimeRequests);
-        $leaveRequests = $workforce->leaveRequests($isAdmin ? null : $employeeId);
-        $leaveCount = count($leaveRequests);
-        $canSubmitOvertime = $employeeId !== null;
-        $attendanceToday = $employeeId === null
+        $requiredPermissions = is_array($requiredPermission)
+            ? $requiredPermission
+            : [$requiredPermission];
+        if (
+            $requiredPermissions !== []
+            && array_intersect($requiredPermissions, $permissionCodes) === []
+        ) {
+            $this->showForbidden();
+            return;
+        }
+        $employeeShifts = in_array($section, ['schedule', 'shift'], true)
+            ? $workforce->listAssignments(date('Y-m-d'), $employeeId, true, false, [], [$employeeId])
+            : [];
+        $canSubmitOvertime = $employeeId !== null
+            && in_array('overtime.submit', $permissionCodes, true);
+        $canSubmitLeave = $employeeId !== null
+            && in_array('leave.submit', $permissionCodes, true);
+        $attendanceToday = $section !== 'dashboard'
+            || !in_array('attendance.self.view', $permissionCodes, true)
             ? null
             : $workforce->getAttendance($employeeId, date('Y-m-d'));
-        $employeeProfile = $employeeId === null || !in_array($section, ['dashboard', 'profile'], true)
+        $employeeProfile = !in_array('profile.self.view', $permissionCodes, true)
+            || !in_array($section, ['dashboard', 'profile'], true)
             ? null
             : $workforce->employeeProfile($employeeId);
         $employeeMonth = (int) date('n');
         $employeeYear = (int) date('Y');
-        $employeeTimesheet = $employeeId === null || $section !== 'dashboard'
+        $employeeTimesheet = $section !== 'dashboard'
+            || !in_array('timesheet.self.view', $permissionCodes, true)
             ? ['records' => [], 'summary' => ['work_days' => 0, 'overtime_minutes' => 0, 'leave_days' => 0]]
             : $workforce->employeeTimesheet($employeeId, $employeeMonth, $employeeYear);
         $roleLabel = self::ROLE_LABELS[$currentUser['role']];
+        $hasEmployeePortal = true;
+        $managementLandingAction = $this->managementLandingAction($permissionCodes);
         $csrfToken = $this->csrfToken();
         require_once PATH_VIEW . 'employee_section.php';
     }
@@ -124,18 +204,56 @@ class HomeController
     public function adminSection(string $section)
     {
         $currentUser = $this->requireUser();
-        if (!in_array($currentUser['role'], self::ADMIN_ROLES, true)) {
-            http_response_code(403);
-            $csrfToken = $this->csrfToken();
-            require_once PATH_VIEW . 'forbidden.php';
+        $authorization = new AuthorizationModel();
+        $permissionCodes = $authorization->permissionCodes((int) $currentUser['id']);
+        $availablePermissions = self::MANAGEMENT_LANDING_PERMISSIONS[$section] ?? null;
+        if ($availablePermissions === null) {
+            http_response_code(404);
+            return;
+        }
+        $hasManagementAccess = $this->hasManagementAccess($permissionCodes);
+        $managementLandingAction = $this->managementLandingAction($permissionCodes);
+        if (
+            array_intersect($availablePermissions, $permissionCodes) === []
+            || ($section === 'overview' && !$hasManagementAccess)
+            || (
+                $section === 'schedule'
+                && ($_GET['mode'] ?? '') === 'auto'
+                && !in_array('schedule.rules.manage', $permissionCodes, true)
+            )
+        ) {
+            $this->showForbidden();
             return;
         }
 
         $workforce = new WorkforceModel();
-        $payrollStartDay = $section === 'settings' ? $workforce->payrollStartDay() : null;
+        $employeeId = $workforce->findEmployeeIdByUserEmployeeId(
+            isset($currentUser['employee_id']) ? (int) $currentUser['employee_id'] : null
+        ) ?? $workforce->findEmployeeIdByCode($currentUser['employee_code'] ?? null);
+        $scope = $authorization->scopeForUser(
+            (int) $currentUser['id'],
+            (string) $currentUser['role'],
+            $employeeId
+        );
+        $scopeDepartmentIds = $scope['company'] ? null : $scope['department_ids'];
+        $scopeEmployeeIds = $scope['company']
+            ? null
+            : array_values(array_unique(array_merge(
+                $scope['employee_ids'],
+                $employeeId === null ? [] : [$employeeId]
+            )));
+        $hasEmployeePortal = $employeeId !== null
+            && $this->hasEmployeePortalAccess($permissionCodes);
+        if ($section === 'accounts' && !$scope['company']) {
+            $this->showForbidden();
+            return;
+        }
+        $payrollStartDay = $section === 'settings' && in_array('settings.manage', $permissionCodes, true)
+            ? $workforce->payrollStartDay()
+            : null;
         $attendanceMonth = (int) date('n');
         $attendanceYear = (int) date('Y');
-        if ($section === 'attendance') {
+        if (in_array($section, ['attendance', 'overview'], true)) {
             $requestedMonth = filter_input(INPUT_GET, 'month', FILTER_VALIDATE_INT);
             $requestedYear = filter_input(INPUT_GET, 'year', FILTER_VALIDATE_INT);
             $attendanceMonth = $requestedMonth !== false && $requestedMonth >= 1 && $requestedMonth <= 12
@@ -145,26 +263,41 @@ class HomeController
                 ? $requestedYear
                 : $attendanceYear;
         }
-        $employees = $workforce->attendanceReport($attendanceMonth, $attendanceYear);
+        $canLoadAttendanceSummary = $section === 'attendance'
+            || ($section === 'overview' && in_array('reports.view', $permissionCodes, true));
+        $employees = $canLoadAttendanceSummary
+            ? $workforce->attendanceReport(
+                $attendanceMonth,
+                $attendanceYear,
+                $scopeDepartmentIds,
+                $scopeEmployeeIds
+            )
+            : [];
         $employeeMappings = $section === 'employees'
+            && $scope['company']
             ? $workforce->listEmployeeAccountMappings()
             : [];
         $mappingEmployees = $section === 'employees'
-            ? $workforce->listEmployees()
+            ? $workforce->listEmployees($scopeDepartmentIds, $scopeEmployeeIds)
             : [];
         $managedEmployees = $section === 'employees'
-            ? $workforce->listManagedEmployees()
+            ? $workforce->listManagedEmployees($scopeDepartmentIds, $scopeEmployeeIds)
             : [];
         $departments = $section === 'employees'
-            ? $workforce->listDepartments()
+            ? $workforce->listDepartments($scopeDepartmentIds)
             : [];
         $reportDepartments = $section === 'reports'
-            ? $workforce->listDepartments()
+            ? $workforce->listDepartments($scopeDepartmentIds)
+            : [];
+        $recruitmentDepartments = $section === 'recruitment'
+            ? $workforce->listDepartments($scopeDepartmentIds)
             : [];
         $employeeAccounts = $section === 'accounts'
+            && $scope['company']
             ? (new UserModel())->listEmployeeAccounts()
             : [];
         $accountEmployees = $section === 'accounts'
+            && $scope['company']
             ? (new UserModel())->listEmployeesWithoutAccounts()
             : [];
         $scheduleDate = date('Y-m-d');
@@ -173,17 +306,24 @@ class HomeController
             ? 'auto'
             : 'manage';
         $scheduleAssignments = $section === 'schedule'
-            ? $workforce->listAssignments($scheduleDate, null, false, true)
+            ? $workforce->listAssignments(
+                $scheduleDate,
+                null,
+                false,
+                in_array('shift.assign', $permissionCodes, true),
+                $scopeDepartmentIds,
+                $scopeEmployeeIds
+            )
             : [];
         $scheduleEmployees = $section === 'schedule'
             ? array_values(array_filter(
-                $workforce->listEmployees(),
+                $workforce->listEmployees($scopeDepartmentIds, $scopeEmployeeIds),
                 static fn (array $employee): bool => $employee['employee_type'] === WorkSchedule::INTERN
             ))
             : [];
         $scheduleFilterEmployees = $section === 'schedule'
             ? array_values(array_filter(
-                $workforce->listManagedEmployees(),
+                $workforce->listManagedEmployees($scopeDepartmentIds, $scopeEmployeeIds),
                 static fn (array $employee): bool => $employee['employee_type'] === WorkSchedule::INTERN
             ))
             : [];
@@ -191,10 +331,10 @@ class HomeController
             ? $workforce->listShiftTypes()
             : [];
         $scheduleShiftFilters = $section === 'schedule'
-            ? $workforce->listShiftTypes(true)
+            ? $workforce->listShiftTypes(in_array('shifts.manage', $permissionCodes, true))
             : [];
         $scheduleDepartments = $section === 'schedule'
-            ? $workforce->listDepartments()
+            ? $workforce->listDepartments($scopeDepartmentIds)
             : [];
         $roleLabel = self::ROLE_LABELS[$currentUser['role']];
         $csrfToken = $this->csrfToken();
@@ -205,7 +345,7 @@ class HomeController
     {
         $currentUser = $this->authenticatedUser();
         if ($currentUser !== null) {
-            $this->redirectForRole($currentUser['role']);
+            $this->redirectForRole();
         }
 
         $errorMessage = '';
@@ -260,7 +400,7 @@ class HomeController
                                 'must_change_password' => (int) $user['must_change_password'] === 1,
                             ];
                             $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-                            $this->redirectForRole($user['role']);
+                            $this->redirectForRole();
                         }
 
                         $errorMessage = 'Tên đăng nhập hoặc mật khẩu không đúng, hoặc tài khoản đã bị khóa.';
@@ -277,11 +417,8 @@ class HomeController
     public function forcePasswordChange()
     {
         $currentUser = $this->requireUser();
-        if ($currentUser['role'] !== 'employee') {
-            $this->redirectForRole($currentUser['role']);
-        }
         if (empty($currentUser['must_change_password'])) {
-            header('Location: index.php?action=dashboard');
+            $this->redirectForRole();
             exit;
         }
 
@@ -330,8 +467,7 @@ class HomeController
 
         $action = $_GET['action'] ?? '/';
         if (
-            $user['role'] === 'employee'
-            && !empty($user['must_change_password'])
+            !empty($user['must_change_password'])
             && !in_array($action, ['change-password', 'api'], true)
         ) {
             header('Location: index.php?action=change-password');
@@ -390,10 +526,83 @@ class HomeController
         return $expected !== '' && hash_equals($expected, $provided);
     }
 
-    private function redirectForRole(string $role): void
+    private function redirectForRole(): void
     {
-        header('Location: ' . (in_array($role, self::ADMIN_ROLES, true) ? 'admin.php' : 'index.php'));
-        exit;
+        $user = $_SESSION['user'] ?? null;
+        $userPermissions = is_array($user) && isset($user['id'])
+            ? (new AuthorizationModel())->permissionCodes((int) $user['id'])
+            : [];
+        if (
+            in_array('dashboard.view', $userPermissions, true)
+            && $this->hasEmployeePortalAccess($userPermissions)
+            && $this->hasLinkedEmployeeRecord(is_array($user) ? $user : [])
+        ) {
+            header('Location: index.php?action=dashboard');
+            exit;
+        }
+
+        $managementLandingAction = $this->managementLandingAction($userPermissions);
+        if ($managementLandingAction !== null) {
+            header('Location: index.php?action=' . $managementLandingAction);
+            exit;
+        }
+
+        $this->showForbidden();
+    }
+
+    private function hasEmployeePortalAccess(array $permissionCodes): bool
+    {
+        return array_intersect(self::PERSONAL_PORTAL_PERMISSIONS, $permissionCodes) !== [];
+    }
+
+    private function hasLinkedEmployeeRecord(array $user): bool
+    {
+        $workforce = new WorkforceModel();
+        $employeeId = $workforce->findEmployeeIdByUserEmployeeId(
+            isset($user['employee_id']) ? (int) $user['employee_id'] : null
+        );
+        if ($employeeId !== null) {
+            return true;
+        }
+
+        return $workforce->findEmployeeIdByCode(
+            isset($user['employee_code']) && is_string($user['employee_code'])
+                ? $user['employee_code']
+                : null
+        ) !== null;
+    }
+
+    private function managementLandingAction(array $permissionCodes): ?string
+    {
+        if (!$this->hasManagementAccess($permissionCodes)) {
+            return null;
+        }
+
+        foreach (self::MANAGEMENT_LANDING_PERMISSIONS as $section => $permissions) {
+            if (array_intersect($permissions, $permissionCodes) !== []) {
+                return 'admin-' . $section;
+            }
+        }
+
+        return null;
+    }
+
+    private function hasManagementAccess(array $permissionCodes): bool
+    {
+        foreach (self::MANAGEMENT_LANDING_PERMISSIONS as $section => $permissions) {
+            if ($section !== 'overview' && array_intersect($permissions, $permissionCodes) !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function showForbidden(): void
+    {
+        http_response_code(403);
+        $csrfToken = $this->csrfToken();
+        require_once PATH_VIEW . 'forbidden.php';
     }
 
     private function showEmployeeMappingRequired(): void

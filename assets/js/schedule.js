@@ -16,6 +16,8 @@
     let currentStatus = 'all';
     let editingId = null;
     let editingDate = null;
+    const permissionCodes = new Set(window.lumiCinePermissions || []);
+    const canAssignShifts = permissionCodes.has('shift.assign');
 
     const progressLabels = {
         active: 'Đang diễn ra',
@@ -99,9 +101,10 @@
                 <td><strong>${item.start ? `${escapeHtml(item.start.slice(0, 5))} - ${escapeHtml(item.end.slice(0, 5))}` : '—'}</strong></td>
                 <td>${escapeHtml(item.location || '—')}</td>
                 <td><span class="schedule-status ${escapeHtml(item.status)}">${statusLabel(item.status)}</span></td>
-                <td><div class="schedule-row-actions">${item.status === 'unassigned'
-                    ? '<button type="button" data-action="assign" title="Phân ca"><i class="bi bi-plus-lg"></i></button>'
-                    : '<button type="button" data-action="edit" title="Chỉnh sửa"><i class="bi bi-pencil"></i></button><button type="button" data-action="cancel" title="Hủy ca"><i class="bi bi-trash3"></i></button>'}</div></td>
+                <td><div class="schedule-row-actions">${!canAssignShifts ? ''
+                    : item.status === 'unassigned'
+                        ? '<button type="button" data-action="assign" title="Phân ca"><i class="bi bi-plus-lg"></i></button>'
+                        : '<button type="button" data-action="edit" title="Chỉnh sửa"><i class="bi bi-pencil"></i></button><button type="button" data-action="cancel" title="Hủy ca"><i class="bi bi-trash3"></i></button>'}</div></td>
             </tr>`).join('') :
             `<tr class="schedule-empty-row"><td colspan="8">${assignments.length ? 'Không tìm thấy ca làm việc phù hợp.' : 'Chưa có lịch phân ca trong khoảng thời gian này.'}</td></tr>`;
         document.getElementById('schedule-result-count').textContent = `Hiển thị ${visible.length} ca`;
