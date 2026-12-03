@@ -71,7 +71,7 @@ Get-Content -Raw .\database\migrations\2026-11-21-add-overtime-employee-link.sql
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 ```
 
-Liên kết tài khoản với hồ sơ nhân viên tại **Quản lý nhân viên** trong trang quản trị: chọn hồ sơ theo đúng mã nhân viên đã xác minh và lưu liên kết. Mã nhân viên có thể được liên kết cho tài khoản nhân viên hoặc tài khoản quản trị (HR, kế toán, chủ tịch) để tài khoản đó cũng chấm công theo hồ sơ của mình. Mỗi mã nhân viên chỉ được dùng cho một tài khoản; ứng dụng không tự ghép theo tên. Có thể cập nhật trực tiếp bằng SQL nếu cần:
+Tại **Quản lý nhân viên**, nhấn vào mã nhân viên trong danh sách để xem hồ sơ chi tiết. Tài khoản đăng nhập được liên kết với hồ sơ qua `lumicine_users.employee_code`; mã nhân viên có thể được liên kết cho tài khoản nhân viên hoặc tài khoản quản trị (HR, kế toán, chủ tịch) để tài khoản đó cũng chấm công theo hồ sơ của mình. Mỗi mã nhân viên chỉ được dùng cho một tài khoản; ứng dụng không tự ghép theo tên. Với tài khoản đã tồn tại, có thể cập nhật liên kết trực tiếp bằng SQL:
 
 ```sql
 UPDATE lumicine_users
