@@ -197,7 +197,7 @@ class UserModel extends BaseModel
         $account = $this->pdo->prepare(
             'SELECT password_hash, must_change_password
              FROM lumicine_users
-             WHERE id = :id AND role = \'employee\' AND is_active = 1
+             WHERE id = :id AND is_active = 1
              LIMIT 1'
         );
         $account->execute(['id' => $userId]);
@@ -222,7 +222,6 @@ class UserModel extends BaseModel
             'UPDATE lumicine_users
              SET password_hash = :password_hash, must_change_password = 0
              WHERE id = :id
-               AND role = \'employee\'
                AND is_active = 1
                AND must_change_password = :must_change_password
                AND password_hash = :current_hash'
@@ -247,7 +246,7 @@ class UserModel extends BaseModel
         $account = $this->pdo->prepare(
             'SELECT must_change_password
              FROM lumicine_users
-             WHERE id = :id AND role = \'employee\' AND is_active = 1
+             WHERE id = :id AND is_active = 1
              LIMIT 1'
         );
         $account->execute(['id' => $userId]);
@@ -261,7 +260,6 @@ class UserModel extends BaseModel
                 'UPDATE lumicine_users
                  SET must_change_password = 0
                  WHERE id = :id
-                   AND role = \'employee\'
                    AND is_active = 1
                    AND must_change_password = 1'
             );
