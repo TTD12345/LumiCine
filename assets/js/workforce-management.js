@@ -13,6 +13,8 @@
     const departmentDialogFeedback = document.getElementById('department-dialog-feedback');
     const departmentSelect = document.getElementById('employee-department');
     const employeeTypeSelect = document.getElementById('employee-type');
+    const hasPermission = (code) => Array.isArray(window.lumiCinePermissions)
+        && window.lumiCinePermissions.includes(code);
 
     const setFeedback = (element, message, state = '') => {
         element.textContent = message;
@@ -64,17 +66,19 @@
 
             const actions = document.createElement('td');
             actions.className = 'workforce-row-actions';
-            const editButton = document.createElement('button');
-            editButton.className = 'button button-outline';
-            editButton.type = 'button';
-            editButton.dataset.editEmployee = '';
-            editButton.textContent = 'Sửa';
-            const statusButton = document.createElement('button');
-            statusButton.className = 'button button-light';
-            statusButton.type = 'button';
-            statusButton.dataset.toggleEmployee = '';
-            statusButton.textContent = active ? 'Ngừng hoạt động' : 'Kích hoạt lại';
-            actions.append(editButton, statusButton);
+            if (hasPermission('employees.manage')) {
+                const editButton = document.createElement('button');
+                editButton.className = 'button button-outline';
+                editButton.type = 'button';
+                editButton.dataset.editEmployee = '';
+                editButton.textContent = 'Sửa';
+                const statusButton = document.createElement('button');
+                statusButton.className = 'button button-light';
+                statusButton.type = 'button';
+                statusButton.dataset.toggleEmployee = '';
+                statusButton.textContent = active ? 'Ngừng hoạt động' : 'Kích hoạt lại';
+                actions.append(editButton, statusButton);
+            }
             row.append(actions);
             body.append(row);
         });
@@ -100,17 +104,19 @@
             appendCell(row, String(department.employee_count));
             const actions = document.createElement('td');
             actions.className = 'workforce-row-actions';
-            const editButton = document.createElement('button');
-            editButton.className = 'button button-outline';
-            editButton.type = 'button';
-            editButton.dataset.editDepartment = '';
-            editButton.textContent = 'Sửa';
-            const deleteButton = document.createElement('button');
-            deleteButton.className = 'button button-light';
-            deleteButton.type = 'button';
-            deleteButton.dataset.deleteDepartment = '';
-            deleteButton.textContent = 'Xóa';
-            actions.append(editButton, deleteButton);
+            if (hasPermission('departments.manage')) {
+                const editButton = document.createElement('button');
+                editButton.className = 'button button-outline';
+                editButton.type = 'button';
+                editButton.dataset.editDepartment = '';
+                editButton.textContent = 'Sửa';
+                const deleteButton = document.createElement('button');
+                deleteButton.className = 'button button-light';
+                deleteButton.type = 'button';
+                deleteButton.dataset.deleteDepartment = '';
+                deleteButton.textContent = 'Xóa';
+                actions.append(editButton, deleteButton);
+            }
             row.append(actions);
             body.append(row);
         });

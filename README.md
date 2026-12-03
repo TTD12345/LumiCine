@@ -1,6 +1,6 @@
 # LumiCine HRM
 
-LumiCine dùng MySQL làm nguồn dữ liệu cho hồ sơ nhân viên, phân ca, chấm công, tăng ca và báo cáo. Người dùng phải đăng nhập; chỉ tài khoản có vai trò Kế toán, HR hoặc Chủ tịch mới được mở trang quản trị. Quyền thao tác được kiểm tra ở phía máy chủ.
+LumiCine dùng MySQL làm nguồn dữ liệu cho hồ sơ nhân viên, phân ca, chấm công, tăng ca và báo cáo. Người dùng phải đăng nhập; giao diện và API sử dụng permission cùng phạm vi dữ liệu từ RBAC để quyết định chức năng được phép.
 
 ## Cấu trúc thư mục
 
@@ -54,6 +54,12 @@ Get-Content -Raw .\database\migrations\2026-11-28-create-lumicine-notifications.
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 Get-Content -Raw .\database\migrations\2026-11-24-add-schedule-rule-management.sql |
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
+Get-Content -Raw .\database\migrations\2026-12-01-add-rbac-and-hrm-modules.sql |
+    & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
+Get-Content -Raw .\database\migrations\2026-12-01-enforce-rbac.sql |
+    & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
+Get-Content -Raw .\database\migrations\2026-12-02-align-rbac-workflows.sql |
+    & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 ```
 
 Các migration thêm `lumicine_users.employee_code`, `phan_ca.dia_diem`, bảng lịch nghỉ `lumicine_holidays` và cấu hình `lumicine_settings` (mặc định ngày bắt đầu kỳ lương là 10). Migration mật khẩu đánh dấu các tài khoản nhân viên hiện có cần đổi mật khẩu một lần; chạy lại migration không đặt lại trạng thái này. Nếu MySQL không nằm ở đường dẫn trên, dùng đường dẫn `mysql.exe` tương ứng với cài đặt của bạn.
@@ -76,6 +82,66 @@ WHERE username = 'TEN_TAI_KHOAN';
 Tài khoản nhân viên chưa được liên kết sẽ không thể xem/chấm công cho hồ sơ của người khác; trang sẽ hướng dẫn quản trị viên bổ sung mapping.
 Sau khi cập nhật `employee_code`, đăng xuất và đăng nhập lại để phiên làm việc nhận mapping mới.
 
+## RBAC và kiểm tra API
+
+`database/migrations/2026-12-01-enforce-rbac.sql` đặt permission matrix cơ sở. Sau đó chạy `database/migrations/2026-12-02-align-rbac-workflows.sql` để áp dụng ma trận nghiệp vụ mới và thêm trạng thái/audit cho các bước duyệt. Cuối cùng chạy `database/migrations/2026-12-02-separate-personal-and-management-areas.sql` để cấp các permission cá nhân hiện có cho mọi role trừ Chủ tịch; migration này không tạo permission mới và không thay đổi quyền quản lý. Sao lưu database trước khi chạy các migration.
+
+Các role độc lập: `chairman`, `deputy_chairman`, `director`, `deputy_director`, `department_head`, `department_deputy`, `hr`, `accountant`, `employee`. Mỗi tài khoản dùng role chính trong `lumicine_users.role`; các role phụ cũ trong `lumicine_user_roles` không tự cộng quyền. API kiểm tra permission và scope ở backend; truy vấn nhân viên, ca, chấm công, nghỉ phép, tăng ca, lương, hợp đồng, tuyển dụng và báo cáo được giới hạn theo phòng ban/nhân viên.
+
+Giao diện tách thành Trang Nhân viên cá nhân và các module quản lý. Các mục cá nhân chỉ truy cập dữ liệu gắn với hồ sơ của chính người dùng; quyền xem/quản lý phòng ban được áp dụng tại các route `/admin-*` tương ứng. Trang chủ đăng nhập được chọn theo permission thực tế và chỉ mở Trang Nhân viên khi tài khoản có hồ sơ nhân viên được liên kết. Chủ tịch không được cấp các permission self-service ở migration giao diện cá nhân và chỉ vào khu vực quản lý theo permission được cấp. Tài khoản hệ thống không gắn hồ sơ nhân viên vẫn dùng khu vực quản lý, không được tự tạo hoặc nhận dữ liệu cá nhân thay cho nhân viên.
+
+Ma trận nghiệp vụ được thực thi bằng permission kết hợp phạm vi dữ liệu:
+
+| Chức năng | HR | Kế toán | Trưởng phòng | Phó Giám đốc | Giám đốc | Chủ tịch |
+|---|---|---|---|---|---|---|
+| Quản lý nhân viên | Quản lý toàn công ty | Không | Quản lý phòng mình | Quản lý phòng/khối được giao | Quản lý toàn công ty | Chỉ xem |
+| Quản lý phòng ban | Quản lý | Không | Chỉ xem | Chỉ xem | Quản lý | Chỉ xem |
+| Phân ca | Toàn công ty | Không | Phòng mình | Phòng/khối được giao | Toàn công ty | Không |
+| Chấm công | Xem/quản lý | Chỉ xem | Phòng mình | Phòng/khối được giao | Toàn công ty | Báo cáo |
+| Nghỉ phép | Tiếp nhận | Không | Xác nhận | Phê duyệt nếu được cấp quyền | Phê duyệt | Không |
+| Tăng ca | Tiếp nhận | Tính tiền | Xác nhận | Phê duyệt nếu được cấp quyền | Phê duyệt | Không |
+| Bảng lương | Dữ liệu nhân sự | Quản lý/tính | Không | Chỉ xem nếu được cấp quyền | Xem/phê duyệt | Báo cáo |
+| Tuyển dụng | Quản lý | Không | Đề xuất | Xem xét trong phạm vi | Phê duyệt | Giám sát |
+| Báo cáo | Nhân sự | Tài chính | Phòng mình | Khối được giao | Toàn công ty | Tổng hợp |
+
+Trưởng phòng mặc định theo phòng mình; phó phòng mặc định chỉ xem và cần được cấp riêng `shift.assign` để phân ca. Phó giám đốc có quyền quản lý nhân viên và phân ca nhưng luôn bị giới hạn vào phạm vi phòng/khối được giao; xem chấm công bị giới hạn cùng phạm vi, còn quyền phê duyệt nghỉ/tăng ca hoặc xem lương cần permission cấp riêng. HR và giám đốc có phạm vi công ty. Chủ tịch chỉ xem báo cáo/giám sát, không có quyền xem dữ liệu chấm công gốc hoặc duyệt nghỉ/tăng ca. Kế toán quản lý/tính bảng lương nhưng không khóa bảng lương hoặc sửa dữ liệu chấm công gốc. Một quyền `deny` theo người dùng luôn ghi đè quyền được cấp bởi role.
+
+Quản lý phạm vi dùng API `management-scopes`; cấp hoặc từ chối quyền bổ sung dùng `user-permissions` (cần `scopes.manage` hoặc `permissions.manage` tương ứng). Không cấp quyền sửa `lumicine_user_roles`/`lumicine_user_permissions` cho tài khoản ngoài quản trị được ủy quyền.
+
+Đơn nghỉ phép và tăng ca đi theo bước `HR tiếp nhận → Trưởng phòng xác nhận → Giám đốc phê duyệt`; Phó Giám đốc chỉ được phê duyệt khi có grant riêng và phạm vi tương ứng. Mỗi bước được kiểm tra ở API, ghi vào `lumicine_workflow_events` trong transaction, và người gửi không thể tự xử lý đơn. Tuyển dụng đi theo `Trưởng phòng đề xuất → Phó Giám đốc xem xét theo phạm vi → Giám đốc phê duyệt`; HR quản lý vị trí đã mở và hồ sơ ứng viên, Chủ tịch chỉ xem danh sách giám sát. Không cho phép client tự đặt trạng thái đề xuất hoặc chuyển thẳng sang `open`.
+
+Chạy các kiểm tra tự động:
+
+```powershell
+php tests\RbacApiPermissionTest.php
+php tests\WorkScheduleTest.php
+php tests\SchedulePlanningEngineTest.php
+```
+
+`RbacApiPermissionTest.php` kiểm tra HTTP 403 khi thiếu quyền và khi user bị deny; để kiểm tra các dữ liệu/phạm vi thực tế, dùng database đã migrate và các tài khoản/nhân viên thuộc những phòng ban khác nhau.
+
+Kiểm thử RBAC tự động:
+
+```powershell
+php tests\RbacPermissionMatrixTest.php
+php tests\RbacApiPermissionTest.php
+php tests\WorkScheduleTest.php
+php tests\SchedulePlanningEngineTest.php
+```
+
+Hai test này xác nhận ma trận của chín role, kết quả HTTP `200`/`403`, quyền grant/deny, giới hạn resource theo employee/department scope và dữ liệu trả về. Test API dùng test double nên không thay thế integration test với MySQL đã chạy migrations.
+
+`tests/RbacSalaryLockMySqlIntegrationTest.php` chạy API, `AuthorizationModel` và `HrmModulesModel` thật trên MySQL 8.4.3 tại `127.0.0.1:33306`, dùng database riêng `lumicine_rbac_salary_test`. Test áp dụng các migration RBAC và kiểm tra scope, chặn tự khóa, transaction đã commit, `SELECT ... FOR UPDATE` và các request khóa đồng thời. Runner yêu cầu `LUMICINE_TEST_MYSQL_CONFIRM=YES` và xác minh datadir; chỉ đặt `LUMICINE_TEST_MYSQL_RESET=YES` với MySQL test cô lập có thể xóa vì tùy chọn này tạo lại database test được chỉ định.
+
+API lương và báo cáo được tách quyền:
+
+- `GET index.php?action=api&resource=salary-export` yêu cầu đồng thời `salary.view` và `salary.export`; query giới hạn theo employee/department scope.
+- `GET index.php?action=api&resource=payroll-report` yêu cầu đồng thời `reports.view` và `reports.payroll.view`; báo cáo chỉ tổng hợp phiếu `locked`/`paid` và scope được áp ngay trong SQL.
+- `report`, `report-dashboard` và `report-export` chỉ chứa dữ liệu nhân sự/chấm công/tăng ca, yêu cầu `reports.view` và không trả tổng lương.
+- `GET index.php?action=api&resource=positions` yêu cầu `positions.view` và giới hạn danh mục chức vụ theo scope. Khi thêm/sửa nhân viên, thay đổi chức vụ còn yêu cầu `positions.manage`.
+- `GET recruitment` yêu cầu `recruitment.view`; gửi đề xuất, xem xét và phê duyệt dùng lần lượt `recruitment.propose`, `recruitment.review`, `recruitment.approve` cùng scope phòng ban. HR dùng `recruitment.manage` để quản lý ứng viên/đóng vị trí; dữ liệu ứng viên không cấp cho quyền chỉ xem tuyển dụng. API không nhận trạng thái tùy ý từ client.
+- Các API còn lại hỗ trợ `GET` và `POST`; `PUT`, `PATCH`, `DELETE` trả `405` thay vì thực hiện nghiệp vụ không được triển khai.
+
 Các bảng nghiệp vụ hiện có được dùng trực tiếp:
 
 - Nhân viên và phòng ban: `nhan_vien`, `phong_ban`.
@@ -84,7 +150,7 @@ Các bảng nghiệp vụ hiện có được dùng trực tiếp:
 - Đơn tăng ca: `tang_ca`.
 - Ngày nghỉ/làm bù do quản trị viên bổ sung: `lumicine_holidays`.
 
-Lịch sử chấm công, đơn tăng ca và phân ca hiện có được giữ nguyên. Hệ thống không đọc hoặc ghi vào bảng `lumicine_attendance` trong `schema.sql`; chấm công dùng bảng hiện hữu `cham_cong`. Database hiện chưa có bảng/quy tắc nghỉ phép riêng hoặc cấu hình lương, nên báo cáo hiển thị chưa có dữ liệu cho các phần này thay vì tự tạo số liệu.
+Lịch sử chấm công, đơn tăng ca và phân ca hiện có được giữ nguyên. Hệ thống không đọc hoặc ghi vào bảng `lumicine_attendance` trong `schema.sql`; chấm công dùng bảng hiện hữu `cham_cong`. Các bảng hợp đồng, đơn nghỉ phép, tuyển dụng, bảng lương và quyền RBAC được tạo bởi migrations tương ứng; báo cáo chỉ có dữ liệu sau khi migrations đã chạy và nghiệp vụ đã phát sinh bản ghi. Báo cáo quỹ lương không lấy dữ liệu nháp.
 
 ## Tạo tài khoản đăng nhập
 
@@ -101,7 +167,7 @@ INSERT INTO lumicine_users (username, display_name, password_hash, role)
 VALUES ('lananh', 'Lan Anh', '<HASH_VUA_TAO>', 'hr');
 ```
 
-Vai trò hợp lệ: `employee`, `accountant`, `hr`, `chairman`. Tài khoản `employee` chỉ vào trang nhân viên; ba vai trò còn lại được phép vào trang quản trị. Để khóa tài khoản, đặt `is_active = 0`.
+Vai trò hợp lệ: `employee`, `accountant`, `hr`, `chairman`, `deputy_chairman`, `director`, `deputy_director`, `department_head`, `department_deputy`. Quyền vào từng khu vực dựa trên permission, không dựa riêng vào tên role; phạm vi quản lý của phó giám đốc/phó phòng cần được gán phù hợp. Để khóa tài khoản, đặt `is_active = 0`.
 
 ## Chạy bằng PHP tích hợp
 

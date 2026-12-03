@@ -2,7 +2,7 @@
 
 class ApiController
 {
-    private const ADMIN_ROLES = ['accountant', 'hr', 'chairman'];
+    private ?AuthorizationModel $authorizationModel = null;
 
     public function handle(): void
     {
@@ -33,8 +33,12 @@ class ApiController
         }
 
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-        if (!in_array($method, ['GET', 'POST'], true)) {
-            header('Allow: GET, POST');
+        $crudResource = in_array($resource, ['recruitment', 'candidates'], true);
+        $allowedMethods = $crudResource
+            ? ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+            : ['GET', 'POST'];
+        if (!in_array($method, $allowedMethods, true)) {
+            header('Allow: ' . implode(', ', $allowedMethods));
             $this->respond(['error' => 'Phương thức không được hỗ trợ.'], 405);
         }
         if ($method !== 'GET' && !$this->validCsrfToken()) {
@@ -43,10 +47,6 @@ class ApiController
 
         try {
             if ($resource === 'change-password') {
-                if ($user['role'] !== 'employee') {
-                    $this->respond(['error' => 'Chỉ nhân viên mới có thể đổi mật khẩu tại đây.'], 403);
-                }
-
                 $payload = $this->readPayload();
                 $operation = $payload['operation'] ?? 'change';
                 if ($operation === 'keep') {
@@ -86,10 +86,7 @@ class ApiController
                 $_SESSION['user']['must_change_password'] = false;
                 $this->respond(['success' => true]);
             }
-            if (
-                $user['role'] === 'employee'
-                && !empty($user['must_change_password'])
-            ) {
+            if (!empty($user['must_change_password'])) {
                 $this->respond([
                     'error' => 'Bạn cần đổi mật khẩu trước khi sử dụng chức năng này.',
                 ], 403);
@@ -103,20 +100,54 @@ class ApiController
                     ? $user['employee_code']
                     : null
             );
-            $employeeId = null;
-            if (!in_array($user['role'], self::ADMIN_ROLES, true)) {
-                if ($linkedEmployeeId === null) {
-                    $this->respond(['error' => 'Tài khoản chưa được liên kết với hồ sơ nhân viên.'], 403);
-                }
-                $employeeId = $linkedEmployeeId;
-            }
+            $authorization = new AuthorizationModel();
+            $this->authorizationModel = $authorization;
+            $scope = $authorization->scopeForUser(
+                (int) $user['id'],
+                (string) $user['role'],
+                $linkedEmployeeId
+            );
+            $scopeDepartmentIds = $scope['company'] ? null : $scope['department_ids'];
+            $scopeEmployeeIds = $scope['company']
+                ? null
+                : array_values(array_unique(array_merge(
+                    $scope['employee_ids'],
+                    $linkedEmployeeId === null ? [] : [$linkedEmployeeId]
+                )));
 
             if ($resource === 'notification-count') {
-                if ($user['role'] !== 'employee') {
-                    $requests = array_merge(
-                        $workforce->leaveRequests(),
-                        $workforce->overtimeRequests()
-                    );
+                if ($authorization->hasPermission((int) $user['id'], 'notifications.self')) {
+                    $this->respond([
+                        'count' => $workforce->unreadNotificationsCount((int) $user['id']),
+                    ]);
+                }
+                if ($this->hasAnyPermission($authorization, (int) $user['id'], [
+                    'leave.view', 'leave.receive', 'leave.confirm', 'leave.approve',
+                    'overtime.view', 'overtime.receive', 'overtime.confirm', 'overtime.approve',
+                ])) {
+                    $requests = [];
+                    if ($authorization->hasPermission((int) $user['id'], 'leave.view')) {
+                        $requests = array_merge(
+                            $requests,
+                            $workforce->leaveRequests(null, $scopeDepartmentIds, $scopeEmployeeIds)
+                        );
+                    } elseif (
+                        $linkedEmployeeId !== null
+                        && $authorization->hasPermission((int) $user['id'], 'leave.self.view')
+                    ) {
+                        $requests = array_merge($requests, $workforce->leaveRequests($linkedEmployeeId));
+                    }
+                    if ($authorization->hasPermission((int) $user['id'], 'overtime.view')) {
+                        $requests = array_merge(
+                            $requests,
+                            $workforce->overtimeRequests(null, $scopeDepartmentIds, $scopeEmployeeIds)
+                        );
+                    } elseif (
+                        $linkedEmployeeId !== null
+                        && $authorization->hasPermission((int) $user['id'], 'overtime.self.view')
+                    ) {
+                        $requests = array_merge($requests, $workforce->overtimeRequests($linkedEmployeeId));
+                    }
                     $count = count(array_filter(
                         $requests,
                         static fn (array $request): bool => $request['status'] === 'pending'
@@ -124,14 +155,10 @@ class ApiController
                     $this->respond(['count' => $count]);
                 }
 
-                $this->respond([
-                    'count' => $workforce->unreadNotificationsCount((int) $user['id']),
-                ]);
+                $this->respond(['error' => 'Bạn không có quyền xem thông báo.'], 403);
             }
             if ($resource === 'notifications') {
-                if ($user['role'] !== 'employee') {
-                    $this->respond(['error' => 'Chỉ nhân viên mới có thể xem thông báo tại đây.'], 403);
-                }
+                $this->requirePermission((int) $user['id'], 'notifications.self');
                 if ($method === 'GET') {
                     $this->respond([
                         'notifications' => $workforce->listNotifications((int) $user['id']),
@@ -146,18 +173,30 @@ class ApiController
                 $this->respond(['success' => true]);
             }
 
+            if ($resource === 'positions') {
+                if ($method !== 'GET') {
+                    header('Allow: GET');
+                    $this->respond(['error' => 'Phương thức không được hỗ trợ.'], 405);
+                }
+                $this->requirePermission((int) $user['id'], 'positions.view');
+                $this->respond([
+                    'positions' => $workforce->listPositions($scopeDepartmentIds, $scopeEmployeeIds),
+                ]);
+            }
+
             if ($resource === 'employees') {
-                $this->requireAdmin($user['role']);
                 if ($method === 'GET') {
+                    $this->requirePermission((int) $user['id'], 'employees.view');
                     $includeInactive = ($_GET['includeInactive'] ?? '') === '1';
                     $this->respond([
                         'employees' => $includeInactive
-                            ? $workforce->listManagedEmployees()
-                            : $workforce->listEmployees(),
+                            ? $workforce->listManagedEmployees($scopeDepartmentIds, $scopeEmployeeIds)
+                            : $workforce->listEmployees($scopeDepartmentIds, $scopeEmployeeIds),
                     ]);
                 }
 
                 $payload = $this->readPayload();
+                $this->requirePermission((int) $user['id'], 'employees.manage');
                 $operation = $payload['operation'] ?? 'save';
                 if ($operation === 'status') {
                     $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
@@ -165,44 +204,112 @@ class ApiController
                     if (!$id || $id < 1 || !is_bool($active)) {
                         throw new InvalidArgumentException('Thông tin trạng thái nhân viên không hợp lệ.');
                     }
+                    $this->requireEmployeeAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'employees.manage',
+                        'manage',
+                        (int) $id
+                    );
                     $workforce->setEmployeeActive($id, $active);
                     $this->respond(['success' => true]);
                 }
                 if ($operation !== 'save') {
                     throw new InvalidArgumentException('Thao tác nhân viên không hợp lệ.');
                 }
+                $targetId = null;
+                if (isset($payload['id'])) {
+                    $targetId = filter_var($payload['id'], FILTER_VALIDATE_INT);
+                    if (!$targetId || $targetId < 1) {
+                        throw new InvalidArgumentException('Nhân viên không hợp lệ.');
+                    }
+                    $this->requireEmployeeAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'employees.manage',
+                        'manage',
+                        (int) $targetId
+                    );
+                }
+                $targetDepartmentId = filter_var($payload['departmentId'] ?? null, FILTER_VALIDATE_INT);
+                if ($targetDepartmentId && $targetDepartmentId > 0) {
+                    $this->requireDepartmentAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'employees.manage',
+                        'manage',
+                        (int) $targetDepartmentId
+                    );
+                } elseif (!$scope['company']) {
+                    $this->respond(['error' => 'Không có quyền gán nhân viên ngoài phạm vi được cấp.'], 403);
+                } else {
+                    $this->requireCompanyScope($scope);
+                }
+
+                $position = $payload['position'] ?? '';
+                if (!is_string($position)) {
+                    throw new InvalidArgumentException('Chức vụ nhân viên không hợp lệ.');
+                }
+                $position = trim($position);
+                $currentPosition = $targetId === null
+                    ? ''
+                    : $workforce->employeePosition((int) $targetId);
+                if ($currentPosition === null) {
+                    $this->respond(['error' => 'Không tìm thấy hồ sơ nhân viên.'], 404);
+                }
+                if ($position !== $currentPosition) {
+                    $this->requirePermission((int) $user['id'], 'positions.manage');
+                }
 
                 $this->respond(['id' => $workforce->saveEmployee($payload)], 201);
             }
             if ($resource === 'departments') {
-                $this->requireAdmin($user['role']);
                 if ($method === 'GET') {
-                    $this->respond(['departments' => $workforce->listDepartments()]);
+                    $this->requirePermission((int) $user['id'], 'departments.view');
+                    $this->respond(['departments' => $workforce->listDepartments($scopeDepartmentIds)]);
                 }
 
                 $payload = $this->readPayload();
+                $this->requirePermission((int) $user['id'], 'departments.manage');
                 $operation = $payload['operation'] ?? 'save';
                 if ($operation === 'delete') {
                     $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
                     if (!$id || $id < 1) {
                         throw new InvalidArgumentException('Phòng ban không hợp lệ.');
                     }
+                    $this->requireDepartmentAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'departments.manage',
+                        'manage',
+                        (int) $id
+                    );
                     $workforce->deleteDepartment($id);
                     $this->respond(['success' => true]);
                 }
                 if ($operation !== 'save') {
                     throw new InvalidArgumentException('Thao tác phòng ban không hợp lệ.');
                 }
+                $this->requireCompanyScope($scope);
 
                 $this->respond(['id' => $workforce->saveDepartment($payload)], 201);
             }
             if ($resource === 'user-mappings') {
-                $this->requireAdmin($user['role']);
                 if ($method === 'GET') {
+                    $this->requirePermission((int) $user['id'], 'accounts.view');
+                    if (!$scope['company']) {
+                        $this->respond(['error' => 'Không có quyền xem liên kết tài khoản toàn công ty.'], 403);
+                    }
                     $this->respond(['accounts' => $workforce->listEmployeeAccountMappings()]);
                 }
 
                 $payload = $this->readPayload();
+                $this->requirePermission((int) $user['id'], 'accounts.manage');
+                $this->requireCompanyScope($scope);
                 $userId = filter_var($payload['userId'] ?? null, FILTER_VALIDATE_INT);
                 $employeeCode = $payload['employeeCode'] ?? null;
                 if (!$userId || $userId < 1 || ($employeeCode !== null && !is_string($employeeCode))) {
@@ -213,7 +320,8 @@ class ApiController
                 $this->respond(['success' => true]);
             }
             if ($resource === 'employee-accounts') {
-                $this->requireAdmin($user['role']);
+                $this->requirePermission((int) $user['id'], 'accounts.manage');
+                $this->requireCompanyScope($scope);
                 $accounts = new UserModel();
                 if ($method === 'GET') {
                     $this->respond([
@@ -243,6 +351,23 @@ class ApiController
                     if (!is_string($date)) {
                         throw new InvalidArgumentException('Ngày không hợp lệ.');
                     }
+                    $canViewScopedSchedule = $authorization->hasPermission((int) $user['id'], 'shifts.view');
+                    if ($canViewScopedSchedule) {
+                        if ($includeInactive) {
+                            $this->requirePermission((int) $user['id'], 'shifts.manage');
+                        }
+                    } else {
+                        if ($linkedEmployeeId === null) {
+                            $this->respond(['error' => 'Tài khoản chưa được liên kết với hồ sơ nhân viên.'], 403);
+                        }
+                        $this->requirePermission((int) $user['id'], 'dashboard.view');
+                        if (!$this->hasAnyPermission($authorization, (int) $user['id'], [
+                            'attendance.self.view', 'timesheet.self.view', 'leave.self.view',
+                            'leave.submit', 'overtime.self.view', 'overtime.submit', 'profile.self.view',
+                        ])) {
+                            $this->respond(['error' => 'Bạn không có quyền xem lịch cá nhân.'], 403);
+                        }
+                    }
                     $fromDate = $_GET['from'] ?? null;
                     $toDate = $_GET['to'] ?? null;
                     if ($fromDate !== null || $toDate !== null) {
@@ -255,12 +380,38 @@ class ApiController
                             if (!$departmentId || $departmentId < 1) {
                                 throw new InvalidArgumentException('Phòng ban không hợp lệ.');
                             }
+                            if (
+                                !$canViewScopedSchedule
+                                || !$authorization->allowsDepartment(
+                                    (int) $user['id'],
+                                    (string) $user['role'],
+                                    $linkedEmployeeId,
+                                    'shifts.view',
+                                    'view',
+                                    (int) $departmentId
+                                )
+                            ) {
+                                $this->respond(['error' => 'Bạn không có quyền xem lịch của phòng ban này.'], 403);
+                            }
                         }
                         $selectedEmployeeId = null;
                         if (isset($_GET['employeeId']) && $_GET['employeeId'] !== '') {
                             $selectedEmployeeId = filter_var($_GET['employeeId'], FILTER_VALIDATE_INT);
                             if (!$selectedEmployeeId || $selectedEmployeeId < 1) {
                                 throw new InvalidArgumentException('Nhân viên không hợp lệ.');
+                            }
+                            if (
+                                $canViewScopedSchedule
+                                && !$authorization->allowsEmployee(
+                                    (int) $user['id'],
+                                    (string) $user['role'],
+                                    $linkedEmployeeId,
+                                    'shifts.view',
+                                    'view',
+                                    (int) $selectedEmployeeId
+                                )
+                            ) {
+                                $this->respond(['error' => 'Bạn không có quyền xem lịch của nhân viên này.'], 403);
                             }
                         }
                         $shiftId = null;
@@ -273,18 +424,22 @@ class ApiController
                         $assignments = $workforce->listAssignmentsRange(
                             $fromDate,
                             $toDate,
-                            $employeeId,
+                            $canViewScopedSchedule ? null : $linkedEmployeeId,
                             $departmentId,
                             $selectedEmployeeId,
-                            $shiftId
+                            $shiftId,
+                            $canViewScopedSchedule ? $scopeDepartmentIds : [],
+                            $canViewScopedSchedule ? $scopeEmployeeIds : [$linkedEmployeeId]
                         );
                     } else {
-                        $isAdmin = in_array($user['role'], self::ADMIN_ROLES, true);
                         $assignments = $workforce->listAssignments(
                             $date,
-                            $employeeId,
-                            !$isAdmin,
-                            $isAdmin && $employeeId === null
+                            $canViewScopedSchedule ? null : $linkedEmployeeId,
+                            !$canViewScopedSchedule,
+                            $canViewScopedSchedule
+                                && $authorization->hasPermission((int) $user['id'], 'shift.assign'),
+                            $canViewScopedSchedule ? $scopeDepartmentIds : [],
+                            $canViewScopedSchedule ? $scopeEmployeeIds : [$linkedEmployeeId]
                         );
                     }
                     $this->respond([
@@ -292,10 +447,11 @@ class ApiController
                         'shiftTypes' => $workforce->listShiftTypes($includeInactive),
                     ]);
                 }
-                $this->requireAdmin($user['role']);
                 $payload = $this->readPayload();
                 $operation = $payload['operation'] ?? 'save';
                 if ($operation === 'shift-status') {
+                    $this->requirePermission((int) $user['id'], 'shifts.manage');
+                    $this->requireCompanyScope($scope);
                     $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
                     $active = $payload['active'] ?? null;
                     if (!$id || $id < 1 || !is_bool($active)) {
@@ -308,17 +464,50 @@ class ApiController
                     ]);
                 }
                 if ($operation === 'cancel') {
+                    $this->requirePermission((int) $user['id'], 'shift.assign');
                     $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
                     if (!$id || $id < 1) {
                         throw new InvalidArgumentException('Ca làm việc không hợp lệ.');
                     }
+                    $assignmentEmployeeId = $authorization->assignmentEmployeeId((int) $id);
+                    if ($assignmentEmployeeId === null) {
+                        $this->respond(['error' => 'Không tìm thấy ca được yêu cầu.'], 404);
+                    }
+                    $this->requireEmployeeAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'shift.assign',
+                        'manage',
+                        $assignmentEmployeeId
+                    );
                     $workforce->cancelAssignment($id);
                     $this->respond(['success' => true]);
                 }
+                $this->requirePermission((int) $user['id'], 'shift.assign');
+                $targetEmployeeId = filter_var($payload['employeeId'] ?? null, FILTER_VALIDATE_INT);
+                if (!$targetEmployeeId || $targetEmployeeId < 1) {
+                    throw new InvalidArgumentException('Nhân viên cần phân ca không hợp lệ.');
+                }
+                $this->requireEmployeeAccess(
+                    $authorization,
+                    $user,
+                    $linkedEmployeeId,
+                    'shift.assign',
+                    'manage',
+                    (int) $targetEmployeeId
+                );
                 $this->respond(['assignment' => $workforce->saveAssignment($payload)], 201);
             }
             if ($resource === 'schedule-planner') {
-                $this->requireAdmin($user['role']);
+                $this->requirePermission((int) $user['id'], 'schedule.rules.manage');
+                if ($method === 'GET') {
+                    if (empty($scope['company'])) {
+                        $this->respond(['error' => 'Quy tắc tự động phân ca chỉ được xem ở phạm vi toàn công ty.'], 403);
+                    }
+                } else {
+                    $this->requireCompanyScope($scope);
+                }
                 $planner = new SchedulePlanner();
                 if ($method === 'GET') {
                     $this->respond($planner->configuration());
@@ -363,6 +552,7 @@ class ApiController
                     $this->respond(['error' => 'Tài khoản chưa được liên kết với hồ sơ nhân viên.'], 403);
                 }
                 if ($method === 'GET') {
+                    $this->requirePermission((int) $user['id'], 'attendance.self.view');
                     $date = $_GET['date'] ?? '';
                     if (!is_string($date)) {
                         throw new InvalidArgumentException('Ngày không hợp lệ.');
@@ -373,6 +563,7 @@ class ApiController
                         'face' => $workforce->faceProfileStatus($linkedEmployeeId),
                     ]);
                 }
+                $this->requirePermission((int) $user['id'], 'attendance.self');
                 $payload = $this->readPayload();
                 $date = $payload['date'] ?? null;
                 if (!is_string($date)) {
@@ -413,6 +604,7 @@ class ApiController
                 if ($linkedEmployeeId === null) {
                     $this->respond(['error' => 'Tài khoản chưa được liên kết với hồ sơ nhân viên.'], 403);
                 }
+                $this->requirePermission((int) $user['id'], 'timesheet.self.view');
                 $month = filter_var($_GET['month'] ?? null, FILTER_VALIDATE_INT);
                 $year = filter_var($_GET['year'] ?? null, FILTER_VALIDATE_INT);
                 if (!$month || !$year) {
@@ -430,11 +622,10 @@ class ApiController
                     $this->respond(['error' => 'Tài khoản chưa được liên kết với hồ sơ nhân viên.'], 403);
                 }
                 if ($method === 'GET') {
+                    $this->requirePermission((int) $user['id'], 'profile.self.view');
                     $this->respond(['profile' => $workforce->employeeProfile($linkedEmployeeId)]);
                 }
-                if ($user['role'] !== 'employee') {
-                    $this->respond(['error' => 'Chỉ nhân viên mới có thể cập nhật thông tin liên hệ cá nhân.'], 403);
-                }
+                $this->requirePermission((int) $user['id'], 'profile.self.update');
                 $payload = $this->readPayload();
                 $phone = $payload['phone'] ?? null;
                 $email = $payload['email'] ?? null;
@@ -446,31 +637,82 @@ class ApiController
             }
             if ($resource === 'overtime') {
                 if ($method === 'GET') {
-                    $personalOnly = ($_GET['mine'] ?? '') === '1';
-                    if ($personalOnly && $linkedEmployeeId === null) {
+                    if (($_GET['view'] ?? '') === 'self') {
+                        if ($linkedEmployeeId === null) {
+                            $this->respond(['error' => 'Tài khoản chưa được liên kết với hồ sơ nhân viên.'], 403);
+                        }
+                        $this->requirePermission((int) $user['id'], 'overtime.self.view');
+                        $this->respond([
+                            'requests' => $workforce->overtimeRequests($linkedEmployeeId),
+                        ]);
+                    }
+                    $canViewScoped = $authorization->hasPermission((int) $user['id'], 'overtime.view');
+                    if (!$canViewScoped && $linkedEmployeeId === null) {
                         $this->respond(['error' => 'Tài khoản chưa được liên kết với hồ sơ nhân viên.'], 403);
+                    }
+                    if (!$canViewScoped) {
+                        $this->requirePermission((int) $user['id'], 'overtime.self.view');
                     }
                     $this->respond([
                         'requests' => $workforce->overtimeRequests(
-                            $personalOnly ? $linkedEmployeeId : $employeeId
+                            $canViewScoped ? null : $linkedEmployeeId,
+                            $canViewScoped ? $scopeDepartmentIds : [],
+                            $canViewScoped ? $scopeEmployeeIds : []
                         ),
                     ]);
                 }
                 $payload = $this->readPayload();
                 $operation = $payload['operation'] ?? 'submit';
-                if ($operation === 'review') {
-                    $this->requireAdmin($user['role']);
+                if ($operation === 'workflow') {
                     $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
-                    $status = $payload['status'] ?? '';
-                    if (!$id || $id < 1 || !in_array($status, ['approved', 'rejected'], true)) {
+                    $action = $payload['action'] ?? '';
+                    if (!$id || $id < 1 || !is_string($action)) {
                         throw new InvalidArgumentException('Thông tin xử lý đơn tăng ca không hợp lệ.');
                     }
-                    $workforce->reviewOvertime($id, $status, $linkedEmployeeId);
-                    $this->respond(['success' => true]);
+                    $targetEmployeeId = $authorization->overtimeEmployeeId((int) $id);
+                    if ($targetEmployeeId === null) {
+                        $this->respond(['error' => 'Không tìm thấy đơn tăng ca.'], 404);
+                    }
+                    $stage = $workforce->overtimeWorkflowStage((int) $id);
+                    if ($stage === null) {
+                        $this->respond(['error' => 'Đơn tăng ca đã được xử lý.'], 409);
+                    }
+                    $stagePermissions = [
+                        'hr_intake' => ['overtime.receive', ['receive']],
+                        'department_confirmation' => ['overtime.confirm', ['confirm', 'reject']],
+                        'executive_approval' => ['overtime.approve', ['approve', 'reject']],
+                    ];
+                    if (
+                        !isset($stagePermissions[$stage])
+                        || !in_array($action, $stagePermissions[$stage][1], true)
+                    ) {
+                        $this->respond(['error' => 'Thao tác không phù hợp với bước xử lý đơn tăng ca.'], 403);
+                    }
+                    $permission = $stagePermissions[$stage][0];
+                    $this->requirePermission((int) $user['id'], $permission);
+                    if ($linkedEmployeeId !== null && $targetEmployeeId === $linkedEmployeeId) {
+                        $this->respond(['error' => 'Không thể tự xử lý đơn tăng ca của chính mình.'], 403);
+                    }
+                    $this->requireEmployeeAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        $permission,
+                        'manage',
+                        $targetEmployeeId
+                    );
+                    $workforce->advanceOvertimeWorkflow(
+                        (int) $id,
+                        $action,
+                        (int) $user['id'],
+                        $linkedEmployeeId
+                    );
+                    $this->respond(['success' => true, 'workflowStage' => $workforce->overtimeWorkflowStage((int) $id)]);
                 }
                 if ($linkedEmployeeId === null) {
                     $this->respond(['error' => 'Tài khoản chưa được liên kết với hồ sơ nhân viên.'], 403);
                 }
+                $this->requirePermission((int) $user['id'], 'overtime.submit');
                 $start = $payload['start'] ?? null;
                 $end = $payload['end'] ?? null;
                 $reason = $payload['reason'] ?? null;
@@ -487,28 +729,79 @@ class ApiController
             }
             if ($resource === 'leave') {
                 if ($method === 'GET') {
-                    $personalOnly = ($_GET['mine'] ?? '') === '1';
-                    if ($personalOnly && $linkedEmployeeId === null) {
+                    if (($_GET['view'] ?? '') === 'self') {
+                        if ($linkedEmployeeId === null) {
+                            $this->respond(['error' => 'Tài khoản chưa được liên kết với hồ sơ nhân viên.'], 403);
+                        }
+                        $this->requirePermission((int) $user['id'], 'leave.self.view');
+                        $this->respond([
+                            'requests' => $workforce->leaveRequests($linkedEmployeeId),
+                            'types' => $workforce->leaveTypes(),
+                        ]);
+                    }
+                    $canViewScoped = $authorization->hasPermission((int) $user['id'], 'leave.view');
+                    if (!$canViewScoped && $linkedEmployeeId === null) {
                         $this->respond(['error' => 'Tài khoản chưa được liên kết với hồ sơ nhân viên.'], 403);
+                    }
+                    if (!$canViewScoped) {
+                        $this->requirePermission((int) $user['id'], 'leave.self.view');
                     }
                     $this->respond([
                         'requests' => $workforce->leaveRequests(
-                            $personalOnly ? $linkedEmployeeId : $employeeId
+                            $canViewScoped ? null : $linkedEmployeeId,
+                            $canViewScoped ? $scopeDepartmentIds : [],
+                            $canViewScoped ? $scopeEmployeeIds : []
                         ),
                         'types' => $workforce->leaveTypes(),
                     ]);
                 }
                 $payload = $this->readPayload();
                 $operation = $payload['operation'] ?? 'submit';
-                if ($operation === 'review') {
-                    $this->requireAdmin($user['role']);
+                if ($operation === 'workflow') {
                     $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
-                    $status = $payload['status'] ?? '';
-                    if (!$id || $id < 1 || !in_array($status, ['approved', 'rejected'], true)) {
+                    $action = $payload['action'] ?? '';
+                    if (!$id || $id < 1 || !is_string($action)) {
                         throw new InvalidArgumentException('Thông tin xử lý đơn nghỉ phép không hợp lệ.');
                     }
-                    $workforce->reviewLeave($id, $status, $linkedEmployeeId);
-                    $this->respond(['success' => true]);
+                    $targetEmployeeId = $authorization->leaveEmployeeId((int) $id);
+                    if ($targetEmployeeId === null) {
+                        $this->respond(['error' => 'Không tìm thấy đơn nghỉ phép.'], 404);
+                    }
+                    $stage = $workforce->leaveWorkflowStage((int) $id);
+                    if ($stage === null) {
+                        $this->respond(['error' => 'Đơn nghỉ phép đã được xử lý.'], 409);
+                    }
+                    $stagePermissions = [
+                        'hr_intake' => ['leave.receive', ['receive']],
+                        'department_confirmation' => ['leave.confirm', ['confirm', 'reject']],
+                        'executive_approval' => ['leave.approve', ['approve', 'reject']],
+                    ];
+                    if (
+                        !isset($stagePermissions[$stage])
+                        || !in_array($action, $stagePermissions[$stage][1], true)
+                    ) {
+                        $this->respond(['error' => 'Thao tác không phù hợp với bước xử lý đơn nghỉ phép.'], 403);
+                    }
+                    $permission = $stagePermissions[$stage][0];
+                    $this->requirePermission((int) $user['id'], $permission);
+                    if ($linkedEmployeeId !== null && $targetEmployeeId === $linkedEmployeeId) {
+                        $this->respond(['error' => 'Không thể tự xử lý đơn nghỉ phép của chính mình.'], 403);
+                    }
+                    $this->requireEmployeeAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        $permission,
+                        'manage',
+                        $targetEmployeeId
+                    );
+                    $workforce->advanceLeaveWorkflow(
+                        (int) $id,
+                        $action,
+                        (int) $user['id'],
+                        $linkedEmployeeId
+                    );
+                    $this->respond(['success' => true, 'workflowStage' => $workforce->leaveWorkflowStage((int) $id)]);
                 }
                 if ($operation === 'cancel') {
                     $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
@@ -518,12 +811,14 @@ class ApiController
                     if ($linkedEmployeeId === null) {
                         $this->respond(['error' => 'Tài khoản chưa được liên kết với hồ sơ nhân viên.'], 403);
                     }
+                    $this->requirePermission((int) $user['id'], 'leave.submit');
                     $workforce->cancelLeave($id, $linkedEmployeeId);
                     $this->respond(['success' => true]);
                 }
                 if ($linkedEmployeeId === null) {
                     $this->respond(['error' => 'Tài khoản chưa được liên kết với hồ sơ nhân viên.'], 403);
                 }
+                $this->requirePermission((int) $user['id'], 'leave.submit');
                 $start = $payload['start'] ?? null;
                 $end = $payload['end'] ?? null;
                 $reason = $payload['reason'] ?? null;
@@ -539,6 +834,602 @@ class ApiController
                 $workforce->submitLeave($linkedEmployeeId, $start, $end, $reason, $leaveType);
                 $this->respond(['success' => true], 201);
             }
+            if ($resource === 'contracts') {
+                $this->requirePermission(
+                    (int) $user['id'],
+                    $method === 'GET' ? 'contracts.view' : 'contracts.manage'
+                );
+                $module = new HrmModulesModel();
+                if ($method === 'GET') {
+                    $employeeId = filter_var($_GET['employeeId'] ?? 0, FILTER_VALIDATE_INT);
+                    if ($employeeId === false || $employeeId < 0) {
+                        throw new InvalidArgumentException('Nhân viên không hợp lệ.');
+                    }
+                    if ($employeeId > 0) {
+                        $this->requireEmployeeAccess(
+                            $authorization,
+                            $user,
+                            $linkedEmployeeId,
+                            'contracts.view',
+                            'view',
+                            $employeeId
+                        );
+                    }
+                    $this->respond([
+                        'contracts' => $module->contracts(
+                            $employeeId,
+                            $scopeDepartmentIds,
+                            $scopeEmployeeIds
+                        ),
+                    ]);
+                }
+                $payload = $this->readPayload();
+                $employeeId = filter_var($payload['employeeId'] ?? null, FILTER_VALIDATE_INT);
+                if (!$employeeId || $employeeId < 1) {
+                    throw new InvalidArgumentException('Nhân viên không hợp lệ.');
+                }
+                $this->requireEmployeeAccess(
+                    $authorization,
+                    $user,
+                    $linkedEmployeeId,
+                    'contracts.manage',
+                    'manage',
+                    $employeeId
+                );
+                $this->respond(['id' => $module->saveContract($payload)], 201);
+            }
+            if ($resource === 'salary') {
+                $module = new HrmModulesModel();
+                if ($method === 'GET') {
+                    $canViewScopedSalary = $authorization->hasPermission(
+                        (int) $user['id'],
+                        'salary.view'
+                    );
+                    $isSelf = !$canViewScopedSalary;
+                    $this->requirePermission(
+                        (int) $user['id'],
+                        $isSelf ? 'salary.self.view' : 'salary.view'
+                    );
+                    $employeeId = filter_var($_GET['employeeId'] ?? 0, FILTER_VALIDATE_INT);
+                    if ($employeeId === false || $employeeId < 0) {
+                        throw new InvalidArgumentException('Nhân viên không hợp lệ.');
+                    }
+                    if ($isSelf) {
+                        if ($employeeId > 0 && $employeeId !== $linkedEmployeeId) {
+                            $this->respond(['error' => 'Bạn không có quyền xem bảng lương này.'], 403);
+                        }
+                        $employeeId = $linkedEmployeeId;
+                    } elseif ($employeeId > 0) {
+                        $this->requireEmployeeAccess(
+                            $authorization,
+                            $user,
+                            $linkedEmployeeId,
+                            'salary.view',
+                            'view',
+                            $employeeId
+                        );
+                    }
+                    if ($employeeId === null) {
+                        $this->respond(['error' => 'Tài khoản chưa được liên kết với hồ sơ nhân viên.'], 403);
+                    }
+                    $this->respond([
+                        'salary' => $module->salaryPeriods(
+                            $employeeId,
+                            $scopeDepartmentIds,
+                            $scopeEmployeeIds,
+                            $isSelf
+                        ),
+                    ]);
+                }
+                $payload = $this->readPayload();
+                $operation = $payload['operation'] ?? 'calculate';
+                if ($operation === 'lock') {
+                    $this->requirePermission((int) $user['id'], 'salary.lock');
+                    $salaryId = filter_var($payload['salaryId'] ?? null, FILTER_VALIDATE_INT);
+                    if (!$salaryId || $salaryId < 1) {
+                        throw new InvalidArgumentException('Phiếu lương không hợp lệ.');
+                    }
+                    $targetEmployeeId = $authorization->salaryEmployeeId((int) $salaryId);
+                    if ($targetEmployeeId === null) {
+                        $this->respond(['error' => 'Không tìm thấy phiếu lương.'], 404);
+                    }
+                    if ($linkedEmployeeId !== null && $targetEmployeeId === $linkedEmployeeId) {
+                        $this->respond(['error' => 'Bạn không thể duyệt hoặc khóa phiếu lương của chính mình.'], 403);
+                    }
+                    $this->requireEmployeeAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'salary.lock',
+                        'manage',
+                        $targetEmployeeId
+                    );
+                    $module->lockSalary($salaryId, (int) $user['id'], $linkedEmployeeId);
+                    $this->respond(['success' => true]);
+                }
+                $this->requirePermission((int) $user['id'], 'salary.manage');
+                $employeeId = filter_var($payload['employeeId'] ?? 0, FILTER_VALIDATE_INT);
+                if ($employeeId === false || $employeeId < 0) {
+                    throw new InvalidArgumentException('Nhân viên không hợp lệ.');
+                }
+                if ($employeeId > 0) {
+                    $this->requireEmployeeAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'salary.manage',
+                        'manage',
+                        $employeeId
+                    );
+                }
+                $periodStart = $payload['periodStart'] ?? null;
+                $periodEnd = $payload['periodEnd'] ?? null;
+                if (!is_string($periodStart) || !is_string($periodEnd)) {
+                    throw new InvalidArgumentException('Kỳ lương không hợp lệ.');
+                }
+                $count = $module->calculateSalary(
+                    $employeeId ?: 0,
+                    $periodStart,
+                    $periodEnd,
+                    $scopeDepartmentIds,
+                    $scopeEmployeeIds
+                );
+                $this->respond(['success' => true, 'count' => $count]);
+            }
+            if ($resource === 'salary-export') {
+                if ($method !== 'GET') {
+                    header('Allow: GET');
+                    $this->respond(['error' => 'Phương thức không được hỗ trợ.'], 405);
+                }
+                $this->requirePermission((int) $user['id'], 'salary.view');
+                $this->requirePermission((int) $user['id'], 'salary.export');
+                $employeeId = filter_var($_GET['employeeId'] ?? 0, FILTER_VALIDATE_INT);
+                if ($employeeId === false || $employeeId < 0) {
+                    throw new InvalidArgumentException('Nhân viên không hợp lệ.');
+                }
+                if ($employeeId > 0) {
+                    $this->requireEmployeeAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'salary.view',
+                        'export',
+                        $employeeId
+                    );
+                }
+                $rows = (new HrmModulesModel())->salaryPeriods(
+                    $employeeId,
+                    $scopeDepartmentIds,
+                    $scopeEmployeeIds
+                );
+                $output = fopen('php://temp', 'w+');
+                if ($output === false) {
+                    throw new RuntimeException('Không thể tạo tệp xuất bảng lương.');
+                }
+                $csvRows = [["\xEF\xBB\xBF" . 'Mã nhân viên',
+                    'Họ tên',
+                    'Từ kỳ',
+                    'Đến kỳ',
+                    'Lương cơ bản',
+                    'Tổng lương',
+                    'Thực lĩnh',
+                    'Trạng thái',
+                ]];
+                foreach ($rows as $row) {
+                    $csvRows[] = [
+                        $row['ma_nhan_vien'],
+                        $row['ho_ten'],
+                        $row['period_start'],
+                        $row['period_end'],
+                        $row['base_salary'],
+                        $row['gross_salary'],
+                        $row['net_salary'],
+                        $row['status'],
+                    ];
+                }
+                foreach ($csvRows as $csvRow) {
+                    if (fputcsv($output, $csvRow, ',', '"', '\\') === false) {
+                        fclose($output);
+                        throw new RuntimeException('Không thể ghi đầy đủ tệp xuất bảng lương.');
+                    }
+                }
+                rewind($output);
+                $csv = stream_get_contents($output);
+                fclose($output);
+                if ($csv === false) {
+                    throw new RuntimeException('Không thể đọc tệp xuất bảng lương.');
+                }
+                http_response_code(200);
+                header('Content-Type: text/csv; charset=utf-8');
+                header('Content-Disposition: attachment; filename="lumicine-salary-export.csv"');
+                echo $csv;
+                exit;
+            }
+            if ($resource === 'recruitment') {
+                if ($method === 'GET') {
+                    $this->requirePermission((int) $user['id'], 'recruitment.view');
+                    $module = new HrmModulesModel();
+                    $this->respond([
+                        'recruitment' => $module->recruitmentList($scopeDepartmentIds),
+                    ]);
+                }
+                if (
+                    !$authorization->hasPermission((int) $user['id'], 'recruitment.manage')
+                    && !$authorization->hasPermission((int) $user['id'], 'recruitment.propose')
+                    && !$authorization->hasPermission((int) $user['id'], 'recruitment.review')
+                    && !$authorization->hasPermission((int) $user['id'], 'recruitment.approve')
+                ) {
+                    $this->requirePermission((int) $user['id'], 'recruitment.propose');
+                }
+                $module = new HrmModulesModel();
+                $payload = $this->readPayload();
+                $operation = $payload['operation'] ?? 'propose';
+                if ($method === 'POST' && $operation === 'workflow') {
+                    $recruitmentId = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
+                    $decision = $payload['decision'] ?? '';
+                    if (!$recruitmentId || $recruitmentId < 1 || !is_string($decision)) {
+                        throw new InvalidArgumentException('Thông tin xử lý đề xuất tuyển dụng không hợp lệ.');
+                    }
+                    if (!$module->recruitmentExists((int) $recruitmentId)) {
+                        $this->respond(['error' => 'Không tìm thấy đề xuất tuyển dụng.'], 404);
+                    }
+                    $status = $module->recruitmentStatus((int) $recruitmentId);
+                    $permissionByStatus = [
+                        'proposed' => ['recruitment.review', ['review', 'reject']],
+                        'reviewed' => ['recruitment.approve', ['approve', 'reject']],
+                    ];
+                    if (
+                        $status === null
+                        || !isset($permissionByStatus[$status])
+                        || !in_array($decision, $permissionByStatus[$status][1], true)
+                    ) {
+                        $this->respond(['error' => 'Thao tác không phù hợp với bước tuyển dụng hiện tại.'], 409);
+                    }
+                    $permission = $permissionByStatus[$status][0];
+                    $this->requirePermission((int) $user['id'], $permission);
+                    $departmentId = $module->recruitmentDepartmentId((int) $recruitmentId);
+                    if ($departmentId === null) {
+                        $this->respond(['error' => 'Đề xuất phải thuộc một phòng ban.'], 403);
+                    }
+                    $this->requireDepartmentAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        $permission,
+                        'manage',
+                        $departmentId
+                    );
+                    $nextStatus = $module->transitionRecruitment(
+                        (int) $recruitmentId,
+                        $decision,
+                        (int) $user['id']
+                    );
+                    $this->respond(['success' => true, 'status' => $nextStatus]);
+                }
+
+                if ($method === 'POST' && $operation === 'close') {
+                    $this->requirePermission((int) $user['id'], 'recruitment.manage');
+                    $recruitmentId = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
+                    if (!$recruitmentId || $recruitmentId < 1 || !$module->recruitmentExists((int) $recruitmentId)) {
+                        $this->respond(['error' => 'Không tìm thấy vị trí tuyển dụng.'], 404);
+                    }
+                    $departmentId = $module->recruitmentDepartmentId((int) $recruitmentId);
+                    if ($departmentId === null) {
+                        $this->requireCompanyScope($scope);
+                    } else {
+                        $this->requireDepartmentAccess(
+                            $authorization,
+                            $user,
+                            $linkedEmployeeId,
+                            'recruitment.manage',
+                            'manage',
+                            $departmentId
+                        );
+                    }
+                    $module->closeRecruitment((int) $recruitmentId, (int) $user['id']);
+                    $this->respond(['success' => true, 'status' => 'closed']);
+                }
+
+                if ($method === 'POST' && $operation === 'propose') {
+                    $this->requirePermission((int) $user['id'], 'recruitment.propose');
+                    if (array_key_exists('id', $payload)) {
+                        throw new InvalidArgumentException('Không gửi ID khi tạo đề xuất tuyển dụng.');
+                    }
+                    $rawDepartmentId = $payload['departmentId'] ?? null;
+                    $departmentId = filter_var($rawDepartmentId, FILTER_VALIDATE_INT);
+                    if (!$departmentId || $departmentId < 1) {
+                        throw new InvalidArgumentException('Đề xuất tuyển dụng phải thuộc một phòng ban.');
+                    }
+                    $this->requireDepartmentAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'recruitment.propose',
+                        'manage',
+                        $departmentId
+                    );
+                    $this->respond([
+                        'id' => $module->proposeRecruitment($payload, (int) $user['id']),
+                        'status' => 'proposed',
+                    ], 201);
+                }
+
+                $this->requirePermission((int) $user['id'], 'recruitment.manage');
+                if ($method === 'DELETE') {
+                    $recruitmentId = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
+                    if (!$recruitmentId || $recruitmentId < 1 || !$module->recruitmentExists((int) $recruitmentId)) {
+                        $this->respond(['error' => 'Không tìm thấy vị trí tuyển dụng.'], 404);
+                    }
+                    $existingDepartmentId = $module->recruitmentDepartmentId((int) $recruitmentId);
+                    if ($existingDepartmentId === null) {
+                        $this->requireCompanyScope($scope);
+                    } else {
+                        $this->requireDepartmentAccess(
+                            $authorization,
+                            $user,
+                            $linkedEmployeeId,
+                            'recruitment.manage',
+                            'manage',
+                            $existingDepartmentId
+                        );
+                    }
+                    $module->cancelRecruitment((int) $recruitmentId, (int) $user['id']);
+                    $this->respond(['success' => true, 'status' => 'cancelled']);
+                }
+                if (in_array($method, ['PUT', 'PATCH'], true)) {
+                    $this->respond([
+                        'error' => 'Không thể sửa trực tiếp đề xuất hoặc vị trí đã qua phê duyệt; hãy gửi đề xuất mới.',
+                    ], 405);
+                }
+                $this->respond(['error' => 'Thao tác tuyển dụng không hợp lệ.'], 405);
+            }
+            if ($resource === 'candidates') {
+                if ($method === 'GET') {
+                    $this->requirePermission((int) $user['id'], 'recruitment.manage');
+                    $module = new HrmModulesModel();
+                    $recruitmentId = filter_var($_GET['recruitmentId'] ?? null, FILTER_VALIDATE_INT);
+                    if (!$recruitmentId || $recruitmentId < 1) {
+                        throw new InvalidArgumentException('Đợt tuyển dụng không hợp lệ.');
+                    }
+                    if (!$module->recruitmentExists((int) $recruitmentId)) {
+                        $this->respond(['error' => 'Không tìm thấy đợt tuyển dụng.'], 404);
+                    }
+                    $departmentId = $module->recruitmentDepartmentId((int) $recruitmentId);
+                    if ($departmentId === null && !$scope['company']) {
+                        $this->respond(['error' => 'Không có quyền xem đợt tuyển dụng toàn công ty.'], 403);
+                    }
+                    if ($departmentId !== null) {
+                        $this->requireDepartmentAccess(
+                            $authorization,
+                            $user,
+                            $linkedEmployeeId,
+                            'recruitment.manage',
+                            'manage',
+                            $departmentId
+                        );
+                    }
+                    $this->respond(['candidates' => $module->candidates($recruitmentId)]);
+                }
+                $this->requirePermission((int) $user['id'], 'recruitment.manage');
+                $module = new HrmModulesModel();
+                $payload = $this->readPayload();
+                if ($method === 'DELETE') {
+                    $candidateId = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
+                    if (!$candidateId || $candidateId < 1) {
+                        throw new InvalidArgumentException('Ứng viên không hợp lệ.');
+                    }
+                    $recruitmentId = $module->candidateRecruitmentId((int) $candidateId);
+                    if ($recruitmentId === null) {
+                        $this->respond(['error' => 'Không tìm thấy ứng viên.'], 404);
+                    }
+                    $departmentId = $module->recruitmentDepartmentId($recruitmentId);
+                    if ($departmentId === null) {
+                        $this->requireCompanyScope($scope);
+                    }
+                    if ($departmentId !== null) {
+                        $this->requireDepartmentAccess(
+                            $authorization,
+                            $user,
+                            $linkedEmployeeId,
+                            'recruitment.manage',
+                            'manage',
+                            $departmentId
+                        );
+                    }
+                    if (!$module->deleteCandidate((int) $candidateId)) {
+                        $this->respond(['error' => 'Không tìm thấy ứng viên.'], 404);
+                    }
+                    $this->respond(['success' => true]);
+                }
+
+                $candidateId = null;
+                if (in_array($method, ['PUT', 'PATCH'], true)) {
+                    $candidateId = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
+                    if (!$candidateId || $candidateId < 1) {
+                        throw new InvalidArgumentException('Ứng viên không hợp lệ.');
+                    }
+                    $existingRecruitmentId = $module->candidateRecruitmentId((int) $candidateId);
+                    if ($existingRecruitmentId === null) {
+                        $this->respond(['error' => 'Không tìm thấy ứng viên.'], 404);
+                    }
+                    $existingDepartmentId = $module->recruitmentDepartmentId($existingRecruitmentId);
+                    if ($existingDepartmentId === null) {
+                        $this->requireCompanyScope($scope);
+                    }
+                    if ($existingDepartmentId !== null) {
+                        $this->requireDepartmentAccess(
+                            $authorization,
+                            $user,
+                            $linkedEmployeeId,
+                            'recruitment.manage',
+                            'manage',
+                            $existingDepartmentId
+                        );
+                    }
+                } elseif (array_key_exists('id', $payload)) {
+                    throw new InvalidArgumentException('Không gửi ID khi tạo ứng viên.');
+                }
+                $recruitmentId = filter_var($payload['recruitmentId'] ?? null, FILTER_VALIDATE_INT);
+                if (!$recruitmentId || $recruitmentId < 1) {
+                    throw new InvalidArgumentException('Đợt tuyển dụng không hợp lệ.');
+                }
+                if (!$module->recruitmentExists((int) $recruitmentId)) {
+                    $this->respond(['error' => 'Không tìm thấy đợt tuyển dụng.'], 404);
+                }
+                $departmentId = $module->recruitmentDepartmentId((int) $recruitmentId);
+                if ($departmentId === null) {
+                    $this->requireCompanyScope($scope);
+                }
+                if ($departmentId !== null) {
+                    $this->requireDepartmentAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'recruitment.manage',
+                        'manage',
+                        $departmentId
+                    );
+                }
+                if ($candidateId !== null) {
+                    $payload['id'] = $candidateId;
+                }
+                $this->respond(
+                    ['id' => $module->saveCandidate($payload)],
+                    $method === 'POST' ? 201 : 200
+                );
+            }
+            if ($resource === 'rewards' || $resource === 'disciplinary') {
+                $permission = $resource === 'rewards' ? 'rewards' : 'disciplinary';
+                $this->requirePermission(
+                    (int) $user['id'],
+                    $permission . ($method === 'GET' ? '.view' : '.manage')
+                );
+                $module = new HrmModulesModel();
+                if ($method === 'GET') {
+                    $employeeId = filter_var($_GET['employeeId'] ?? 0, FILTER_VALIDATE_INT);
+                    if ($employeeId === false || $employeeId < 0) {
+                        throw new InvalidArgumentException('Nhân viên không hợp lệ.');
+                    }
+                    if ($employeeId > 0) {
+                        $this->requireEmployeeAccess(
+                            $authorization,
+                            $user,
+                            $linkedEmployeeId,
+                            $permission . '.view',
+                            'view',
+                            $employeeId
+                        );
+                    }
+                    $this->respond([
+                        'records' => $module->rewardsAndDisciplinary(
+                            $employeeId,
+                            $scopeDepartmentIds,
+                            $scopeEmployeeIds
+                        ),
+                    ]);
+                }
+                $payload = $this->readPayload();
+                $employeeId = filter_var($payload['employeeId'] ?? null, FILTER_VALIDATE_INT);
+                if (!$employeeId || $employeeId < 1) {
+                    throw new InvalidArgumentException('Nhân viên không hợp lệ.');
+                }
+                $this->requireEmployeeAccess(
+                    $authorization,
+                    $user,
+                    $linkedEmployeeId,
+                    $permission . '.manage',
+                    'manage',
+                    $employeeId
+                );
+                $id = $resource === 'rewards'
+                    ? $module->saveReward($payload, (int) $user['id'])
+                    : $module->saveDisciplinary($payload, (int) $user['id']);
+                $this->respond(['id' => $id], 201);
+            }
+            if ($resource === 'user-permissions') {
+                $this->requirePermission((int) $user['id'], 'permissions.manage');
+                $this->requireCompanyScope($scope);
+                if ($method === 'GET') {
+                    $userId = filter_var($_GET['userId'] ?? null, FILTER_VALIDATE_INT);
+                    if (!$userId || $userId < 1) {
+                        throw new InvalidArgumentException('Người dùng không hợp lệ.');
+                    }
+                    if (!$authorization->userExists((int) $userId)) {
+                        $this->respond(['error' => 'Không tìm thấy người dùng.'], 404);
+                    }
+                    $this->respond([
+                        'permissions' => $authorization->permissionCodes((int) $userId),
+                        'overrides' => $authorization->userPermissionOverrides((int) $userId),
+                    ]);
+                }
+                $payload = $this->readPayload();
+                $userId = filter_var($payload['userId'] ?? null, FILTER_VALIDATE_INT);
+                $permissionCode = $payload['permissionCode'] ?? null;
+                $effect = $payload['effect'] ?? null;
+                if (
+                    !$userId
+                    || $userId < 1
+                    || !is_string($permissionCode)
+                    || !is_string($effect)
+                ) {
+                    throw new InvalidArgumentException('Thông tin phân quyền không hợp lệ.');
+                }
+                if (!$authorization->userExists((int) $userId)) {
+                    $this->respond(['error' => 'Không tìm thấy người dùng.'], 404);
+                }
+                $authorization->setUserPermission((int) $userId, $permissionCode, $effect);
+                $authorization->log(
+                    (int) $user['id'],
+                    'user_permission.' . $effect,
+                    'user',
+                    (string) $userId,
+                    null,
+                    ['permission' => $permissionCode, 'effect' => $effect]
+                );
+                $this->respond([
+                    'success' => true,
+                    'permissions' => $authorization->permissionCodes((int) $userId),
+                    'overrides' => $authorization->userPermissionOverrides((int) $userId),
+                ]);
+            }
+            if ($resource === 'management-scopes') {
+                $this->requirePermission((int) $user['id'], 'scopes.manage');
+                $this->requireCompanyScope($scope);
+                if ($method === 'GET') {
+                    $userId = filter_var($_GET['userId'] ?? null, FILTER_VALIDATE_INT);
+                    if (!$userId || $userId < 1) {
+                        throw new InvalidArgumentException('Người dùng không hợp lệ.');
+                    }
+                    if (!$authorization->userExists((int) $userId)) {
+                        $this->respond(['error' => 'Không tìm thấy người dùng.'], 404);
+                    }
+                    $this->respond([
+                        'departments' => $authorization->managedDepartmentIds($userId),
+                        'employees' => $authorization->managedEmployeeIds($userId),
+                        'company' => $authorization->hasCompanyScope($userId),
+                    ]);
+                }
+                $payload = $this->readPayload();
+                $userId = filter_var($payload['userId'] ?? null, FILTER_VALIDATE_INT);
+                $departments = $payload['departments'] ?? [];
+                $employees = $payload['employees'] ?? [];
+                if (!$userId || $userId < 1 || !is_array($departments) || !is_array($employees)) {
+                    throw new InvalidArgumentException('Phạm vi quản lý không hợp lệ.');
+                }
+                if (!$authorization->userExists((int) $userId)) {
+                    $this->respond(['error' => 'Không tìm thấy người dùng.'], 404);
+                }
+                $authorization->setScopes($userId, $departments, $employees);
+                $authorization->log(
+                    (int) $user['id'],
+                    'management_scopes.updated',
+                    'user',
+                    (string) $userId,
+                    null,
+                    ['departments' => $departments, 'employees' => $employees]
+                );
+                $this->respond(['success' => true]);
+            }
             if ($resource === 'holidays') {
                 $year = filter_var($_GET['year'] ?? null, FILTER_VALIDATE_INT);
                 if ($method === 'GET') {
@@ -547,7 +1438,8 @@ class ApiController
                     }
                     $this->respond(['holidays' => $workforce->holidays($year)]);
                 }
-                $this->requireAdmin($user['role']);
+                $this->requirePermission((int) $user['id'], 'attendance.manage');
+                $this->requireCompanyScope($scope);
                 $payload = $this->readPayload();
                 if (($payload['operation'] ?? '') === 'remove') {
                     $date = $payload['date'] ?? null;
@@ -571,7 +1463,8 @@ class ApiController
                 $this->respond(['success' => true]);
             }
             if ($resource === 'payroll-settings') {
-                $this->requireAdmin($user['role']);
+                $this->requirePermission((int) $user['id'], 'settings.manage');
+                $this->requireCompanyScope($scope);
                 if ($method === 'GET') {
                     $this->respond(['payrollStartDay' => $workforce->payrollStartDay()]);
                 }
@@ -592,19 +1485,24 @@ class ApiController
                 ]);
             }
             if ($resource === 'report') {
-                $this->requireAdmin($user['role']);
+                $this->requirePermission((int) $user['id'], 'reports.view');
                 $month = filter_var($_GET['month'] ?? null, FILTER_VALIDATE_INT);
                 $year = filter_var($_GET['year'] ?? null, FILTER_VALIDATE_INT);
                 if (!$month || !$year) {
                     throw new InvalidArgumentException('Kỳ báo cáo không hợp lệ.');
                 }
                 $this->respond([
-                    'employees' => $workforce->attendanceReport($month, $year),
+                    'employees' => $workforce->attendanceReport(
+                        $month,
+                        $year,
+                        $scopeDepartmentIds,
+                        $scopeEmployeeIds
+                    ),
                     'payrollStartDay' => $workforce->payrollStartDay(),
                 ]);
             }
             if ($resource === 'report-dashboard') {
-                $this->requireAdmin($user['role']);
+                $this->requirePermission((int) $user['id'], 'reports.view');
                 $from = isset($_GET['from']) && is_string($_GET['from']) ? $_GET['from'] : date('Y-m-01');
                 $to = isset($_GET['to']) && is_string($_GET['to']) ? $_GET['to'] : date('Y-m-t');
                 $department = null;
@@ -613,14 +1511,61 @@ class ApiController
                     if ($department === false || $department < 1) {
                         throw new InvalidArgumentException('Phòng ban không hợp lệ.');
                     }
+                    $this->requireDepartmentAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'reports.view',
+                        'view',
+                        (int) $department
+                    );
+                }
+                $reportDepartmentScope = $department !== null ? [$department] : $scopeDepartmentIds;
+                $this->respond([
+                    'departments' => $workforce->listDepartments($scopeDepartmentIds),
+                    'report' => $workforce->dashboardReport(
+                        $from,
+                        $to,
+                        null,
+                        $reportDepartmentScope,
+                        $scopeEmployeeIds
+                    ),
+                ]);
+            }
+            if ($resource === 'payroll-report') {
+                $this->requirePermission((int) $user['id'], 'reports.view');
+                $this->requirePermission((int) $user['id'], 'reports.payroll.view');
+                $from = isset($_GET['from']) && is_string($_GET['from'])
+                    ? $_GET['from']
+                    : date('Y-m-01');
+                $to = isset($_GET['to']) && is_string($_GET['to'])
+                    ? $_GET['to']
+                    : date('Y-m-t');
+                $employeeId = filter_var($_GET['employeeId'] ?? 0, FILTER_VALIDATE_INT);
+                if ($employeeId === false || $employeeId < 0) {
+                    throw new InvalidArgumentException('Nhân viên không hợp lệ.');
+                }
+                if ($employeeId > 0) {
+                    $this->requireEmployeeAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'reports.payroll.view',
+                        'view',
+                        $employeeId
+                    );
                 }
                 $this->respond([
-                    'departments' => $workforce->listDepartments(),
-                    'report' => $workforce->dashboardReport($from, $to, $department),
+                    'payrollReport' => (new HrmModulesModel())->payrollReport(
+                        $from,
+                        $to,
+                        $employeeId > 0 ? [] : $scopeDepartmentIds,
+                        $employeeId > 0 ? [$employeeId] : $scopeEmployeeIds
+                    ),
                 ]);
             }
             if ($resource === 'report-export') {
-                $this->requireAdmin($user['role']);
+                $this->requirePermission((int) $user['id'], 'reports.view');
                 $from = isset($_GET['from']) && is_string($_GET['from']) ? $_GET['from'] : date('Y-m-01');
                 $to = isset($_GET['to']) && is_string($_GET['to']) ? $_GET['to'] : date('Y-m-t');
                 $department = null;
@@ -629,8 +1574,23 @@ class ApiController
                     if ($department === false || $department < 1) {
                         throw new InvalidArgumentException('Phòng ban không hợp lệ.');
                     }
+                    $this->requireDepartmentAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'reports.view',
+                        'view',
+                        (int) $department
+                    );
                 }
-                $result = $workforce->dashboardReport($from, $to, $department);
+                $reportDepartmentScope = $department !== null ? [$department] : $scopeDepartmentIds;
+                $result = $workforce->dashboardReport(
+                    $from,
+                    $to,
+                    null,
+                    $reportDepartmentScope,
+                    $scopeEmployeeIds
+                );
                 header('Content-Type: text/csv; charset=utf-8');
                 header('Content-Disposition: attachment; filename="lumicine-report-' . $from . '-to-' . $to . '.csv"');
                 echo "\xEF\xBB\xBF";
@@ -660,6 +1620,8 @@ class ApiController
             }
 
             $this->respond(['error' => 'Không tìm thấy chức năng.'], 404);
+        } catch (DomainException $exception) {
+            $this->respond(['error' => $exception->getMessage()], 403);
         } catch (InvalidArgumentException $exception) {
             $this->respond(['error' => $exception->getMessage()], 422);
         } catch (Throwable $exception) {
@@ -714,10 +1676,75 @@ class ApiController
         }
     }
 
-    private function requireAdmin(string $role): void
+    private function requirePermission(int $userId, string $permissionCode): void
     {
-        if (!in_array($role, self::ADMIN_ROLES, true)) {
+        if ($this->authorizationModel === null) {
+            throw new LogicException('Authorization model is not initialized.');
+        }
+
+        if (!$this->authorizationModel->hasPermission($userId, $permissionCode)) {
             $this->respond(['error' => 'Bạn không có quyền thực hiện thao tác này.'], 403);
+        }
+    }
+
+    private function hasAnyPermission(
+        AuthorizationModel $authorization,
+        int $userId,
+        array $permissionCodes
+    ): bool {
+        foreach ($permissionCodes as $permissionCode) {
+            if ($authorization->hasPermission($userId, $permissionCode)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function requireCompanyScope(array $scope): void
+    {
+        if (empty($scope['company']) || !empty($scope['view_only'])) {
+            $this->respond(['error' => 'Chức năng này yêu cầu phạm vi toàn công ty.'], 403);
+        }
+    }
+
+    private function requireEmployeeAccess(
+        AuthorizationModel $authorization,
+        array $user,
+        ?int $linkedEmployeeId,
+        string $permission,
+        string $action,
+        int $employeeId
+    ): void {
+        if (!$authorization->allowsEmployee(
+            (int) $user['id'],
+            (string) $user['role'],
+            $linkedEmployeeId,
+            $permission,
+            $action,
+            $employeeId
+        )) {
+            $this->respond(['error' => 'Bạn không có quyền thực hiện thao tác với nhân viên ngoài phạm vi.'], 403);
+        }
+    }
+
+    private function requireDepartmentAccess(
+        AuthorizationModel $authorization,
+        array $user,
+        ?int $linkedEmployeeId,
+        string $permission,
+        string $action,
+        int $departmentId
+    ): void {
+        if (!$authorization->allowsDepartment(
+            (int) $user['id'],
+            (string) $user['role'],
+            $linkedEmployeeId,
+            $permission,
+            $action,
+            $departmentId
+        )) {
+            $this->respond(['error' => 'Bạn không có quyền thực hiện thao tác với phòng ban ngoài phạm vi.'], 403);
         }
     }
 

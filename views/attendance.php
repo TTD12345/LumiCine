@@ -8,9 +8,9 @@ $today = date('Y-m-d');
 $escape = static fn ($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $currentUserName = $escape($currentUser['display_name']);
 $currentUserInitials = $escape($currentUser['initials']);
-$notificationTarget = in_array($currentUser['role'], ['accountant', 'hr', 'chairman'], true)
-    ? '?action=admin-overtime'
-    : '?action=notifications';
+$hasPermission = static fn (string $code): bool => in_array($code, $permissionCodes, true);
+$notificationTarget = '?action=notifications';
+$canShowNotifications = $hasPermission('notifications.self');
 ?>
 <!DOCTYPE html>
 <html lang="vi">
@@ -34,21 +34,21 @@ $notificationTarget = in_array($currentUser['role'], ['accountant', 'hr', 'chair
         </a>
         <p class="nav-caption">TỔNG QUAN</p>
         <nav class="employee-nav">
-            <a class="employee-nav-link" href="index.php?action=dashboard"><i class="bi bi-grid-1x2" aria-hidden="true"></i><span>Tổng quan</span></a>
+            <?php if ($hasPermission('dashboard.view')): ?><a class="employee-nav-link" href="index.php?action=dashboard"><i class="bi bi-grid-1x2" aria-hidden="true"></i><span>Tổng quan</span></a><?php endif; ?>
             <a class="employee-nav-link active" href="index.php?action=attendance" aria-current="page"><i class="bi bi-fingerprint" aria-hidden="true"></i><span>Chấm công</span></a>
-            <a class="employee-nav-link" href="index.php?action=timesheet"><i class="bi bi-calendar2-week" aria-hidden="true"></i><span>Bảng công</span></a>
-            <a class="employee-nav-link" href="index.php?action=leave"><i class="bi bi-calendar2-minus" aria-hidden="true"></i><span>Xin nghỉ phép</span></a>
-            <a class="employee-nav-link" href="index.php?action=overtime"><i class="bi bi-clock-history" aria-hidden="true"></i><span>Đăng ký tăng ca</span></a>
-            <a class="employee-nav-link" href="index.php?action=requests"><i class="bi bi-inboxes" aria-hidden="true"></i><span>Đơn của tôi</span></a>
-            <a class="employee-nav-link" href="<?= $escape($notificationTarget) ?>"><i class="bi bi-bell" aria-hidden="true"></i><span>Thông báo</span></a>
-            <a class="employee-nav-link" href="index.php?action=profile"><i class="bi bi-person-circle" aria-hidden="true"></i><span>Hồ sơ cá nhân</span></a>
+            <?php if ($hasPermission('timesheet.self.view')): ?><a class="employee-nav-link" href="index.php?action=timesheet"><i class="bi bi-calendar2-week" aria-hidden="true"></i><span>Bảng công</span></a><?php endif; ?>
+            <?php if ($hasPermission('leave.self.view') || $hasPermission('leave.submit')): ?><a class="employee-nav-link" href="index.php?action=leave"><i class="bi bi-calendar2-minus" aria-hidden="true"></i><span>Xin nghỉ phép</span></a><?php endif; ?>
+            <?php if ($hasPermission('overtime.self.view') || $hasPermission('overtime.submit')): ?><a class="employee-nav-link" href="index.php?action=overtime"><i class="bi bi-clock-history" aria-hidden="true"></i><span>Đăng ký tăng ca</span></a><?php endif; ?>
+            <?php if ($hasPermission('leave.self.view') || $hasPermission('overtime.self.view')): ?><a class="employee-nav-link" href="index.php?action=requests"><i class="bi bi-inboxes" aria-hidden="true"></i><span>Đơn của tôi</span></a><?php endif; ?>
+            <?php if ($hasPermission('notifications.self')): ?><a class="employee-nav-link" href="<?= $escape($notificationTarget) ?>"><i class="bi bi-bell" aria-hidden="true"></i><span>Thông báo</span></a><?php endif; ?>
+            <?php if ($hasPermission('profile.self.view')): ?><a class="employee-nav-link" href="index.php?action=profile"><i class="bi bi-person-circle" aria-hidden="true"></i><span>Hồ sơ cá nhân</span></a><?php endif; ?>
             <p class="nav-caption nav-caption-spaced">LỊCH LÀM VIỆC</p>
-            <a class="employee-nav-link" href="index.php?action=schedule"><i class="bi bi-calendar-week" aria-hidden="true"></i><span>Lịch làm việc</span></a>
-            <a class="employee-nav-link" href="index.php?action=shift"><i class="bi bi-people" aria-hidden="true"></i><span>Ca làm việc</span></a>
+            <?php if ($hasPermission('shifts.view')): ?><a class="employee-nav-link" href="index.php?action=schedule"><i class="bi bi-calendar-week" aria-hidden="true"></i><span>Lịch làm việc</span></a><?php endif; ?>
+            <?php if ($hasPermission('shifts.view')): ?><a class="employee-nav-link" href="index.php?action=shift"><i class="bi bi-people" aria-hidden="true"></i><span>Ca làm việc</span></a><?php endif; ?>
         </nav>
         <div class="employee-sidebar-bottom">
-            <?php if (in_array($currentUser['role'], ['accountant', 'hr', 'chairman'], true)): ?>
-                <a class="employee-admin-link" href="admin.php"><i class="bi bi-shield-lock" aria-hidden="true"></i> Trang quản trị LumiCine</a>
+            <?php if ($managementLandingAction !== null): ?>
+                <a class="employee-admin-link" href="?action=<?= $escape($managementLandingAction) ?>"><i class="bi bi-shield-lock" aria-hidden="true"></i> Khu vực quản lý</a>
             <?php endif; ?>
             <form class="employee-logout-form" action="index.php?action=logout" method="post">
                 <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
@@ -65,7 +65,7 @@ $notificationTarget = in_array($currentUser['role'], ['accountant', 'hr', 'chair
                 <div><strong>Chấm công</strong><div class="breadcrumbs"><a href="?action=dashboard">Trang chủ</a><i class="bi bi-chevron-right" aria-hidden="true"></i><span>Chấm công</span></div></div>
             </div>
             <div class="topbar-trailing">
-                <button class="notification-button" type="button" id="notifications-button" data-notification-url="<?= $escape($notificationTarget) ?>" aria-label="Thông báo"><i class="bi bi-bell" aria-hidden="true"></i><span id="notification-indicator" hidden></span></button>
+                <?php if ($canShowNotifications): ?><button class="notification-button" type="button" id="notifications-button" data-notification-url="<?= $escape($notificationTarget) ?>" aria-label="Thông báo"><i class="bi bi-bell" aria-hidden="true"></i><span id="notification-indicator" hidden></span></button><?php endif; ?>
                 <span class="topbar-divider"></span>
                 <div class="topbar-account">
                     <button class="topbar-profile" type="button" id="account-menu-button" aria-haspopup="menu" aria-expanded="false" aria-label="Tùy chọn tài khoản">

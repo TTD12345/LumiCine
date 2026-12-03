@@ -4,10 +4,18 @@
     const feedback = document.getElementById('leave-feedback');
     const employeeRows = document.getElementById('employee-leave-rows');
     const adminRows = document.getElementById('admin-leave-rows');
+    const permissions = Array.isArray(window.lumiCinePermissions)
+        ? window.lumiCinePermissions
+        : [];
     const statusLabels = {
         pending: 'Chờ duyệt',
         approved: 'Đã duyệt',
         rejected: 'Từ chối',
+    };
+    const stageLabels = {
+        hr_intake: 'Chờ HR tiếp nhận',
+        department_confirmation: 'Chờ trưởng phòng xác nhận',
+        executive_approval: 'Chờ phê duyệt',
     };
     let leaveTypes = {};
     let requests = [];
@@ -47,11 +55,30 @@
         output.textContent = `${dayNumber(endValue) - dayNumber(startValue) + 1} ngày`;
     };
 
-    const createStatus = (status) => {
+    const createStatus = (status, stage = null) => {
         const badge = document.createElement('span');
         badge.className = `overtime-status overtime-status-${status}`;
-        badge.textContent = statusLabels[status];
+        badge.textContent = stageLabels[stage] || statusLabels[status];
         return badge;
+    };
+
+    const actionsFor = (request) => {
+        if (request.workflow_stage === 'hr_intake' && permissions.includes('leave.receive')) {
+            return [['receive', 'Tiếp nhận', 'overtime-button overtime-button-approve']];
+        }
+        if (request.workflow_stage === 'department_confirmation' && permissions.includes('leave.confirm')) {
+            return [
+                ['confirm', 'Xác nhận', 'overtime-button overtime-button-approve'],
+                ['reject', 'Từ chối', 'overtime-button overtime-button-reject'],
+            ];
+        }
+        if (request.workflow_stage === 'executive_approval' && permissions.includes('leave.approve')) {
+            return [
+                ['approve', 'Phê duyệt', 'overtime-button overtime-button-approve'],
+                ['reject', 'Từ chối', 'overtime-button overtime-button-reject'],
+            ];
+        }
+        return [];
     };
 
     const renderEmployeeRequests = () => {
@@ -59,7 +86,9 @@
         employeeRows.replaceChildren();
         if (requests.length === 0) {
             const row = employeeRows.insertRow();
-            makeCell(row, 'Bạn chưa có đơn nghỉ phép nào.');
+            makeCell(row, permissions.includes('leave.self.view')
+                ? 'Bạn chưa có đơn nghỉ phép nào.'
+                : 'Bạn chưa được cấp quyền xem danh sách đơn nghỉ phép.');
             row.cells[0].colSpan = 5;
             return;
         }
@@ -68,7 +97,7 @@
             makeCell(row, `${formatDateTime(request.start)} – ${formatDateTime(request.end)}`);
             makeCell(row, leaveTypes[request.leave_type] || request.leave_type);
             makeCell(row, request.reason, 'overtime-reason');
-            row.insertCell().append(createStatus(request.status));
+            row.insertCell().append(createStatus(request.status, request.workflow_stage));
             const actionCell = row.insertCell();
             if (request.status !== 'pending') {
                 actionCell.textContent = '—';
@@ -101,32 +130,39 @@
             makeCell(row, formatDateTime(request.end));
             makeCell(row, leaveTypes[request.leave_type] || request.leave_type);
             makeCell(row, request.reason, 'overtime-reason');
-            row.insertCell().append(createStatus(request.status));
+            row.insertCell().append(createStatus(request.status, request.workflow_stage));
             const actionCell = row.insertCell();
-            if (request.status !== 'pending') {
+            const availableActions = request.status === 'pending' ? actionsFor(request) : [];
+            if (availableActions.length === 0) {
                 actionCell.textContent = '—';
                 return;
             }
             const actions = document.createElement('div');
             actions.className = 'overtime-actions';
-            [['approved', 'Duyệt', 'overtime-button overtime-button-approve'],
-             ['rejected', 'Từ chối', 'overtime-button overtime-button-reject']]
-                .forEach(([status, label, className]) => {
-                    const button = document.createElement('button');
-                    button.type = 'button';
-                    button.className = className;
-                    button.dataset.leaveStatus = status;
-                    button.dataset.leaveId = String(request.id);
-                    button.textContent = label;
-                    actions.append(button);
-                });
+            availableActions.forEach(([action, label, className]) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = className;
+                button.dataset.leaveAction = action;
+                button.dataset.leaveId = String(request.id);
+                button.textContent = label;
+                actions.append(button);
+            });
             actionCell.append(actions);
         });
     };
 
     const loadRequests = async () => {
+        if (employeeRows && !permissions.includes('leave.self.view')) {
+            requests = [];
+            leaveTypes = {};
+            renderEmployeeRequests();
+            return true;
+        }
         try {
-            const result = await window.lumiCineApi('leave');
+            const result = await window.lumiCineApi('leave', {
+                query: employeeRows ? { view: 'self' } : {},
+            });
             requests = result.requests;
             leaveTypes = result.types || {};
             renderEmployeeRequests();
@@ -210,22 +246,20 @@
 
     if (adminRows) {
         adminRows.addEventListener('click', async (event) => {
-            const button = event.target.closest('button[data-leave-status][data-leave-id]');
+            const button = event.target.closest('button[data-leave-action][data-leave-id]');
             if (!button || isLoading) return;
             isLoading = true;
             try {
                 await window.lumiCineApi('leave', {
                     method: 'POST',
                     body: {
-                        operation: 'review',
+                        operation: 'workflow',
                         id: Number(button.dataset.leaveId),
-                        status: button.dataset.leaveStatus,
+                        action: button.dataset.leaveAction,
                     },
                 });
                 await loadRequests();
-                showMessage(button.dataset.leaveStatus === 'approved'
-                    ? 'Đã duyệt đơn nghỉ phép.'
-                    : 'Đã từ chối đơn nghỉ phép.');
+                showMessage('Đã cập nhật bước xử lý đơn nghỉ phép.');
             } catch (error) {
                 showMessage(error instanceof Error ? error.message : 'Không thể xử lý đơn nghỉ phép.', true);
             } finally {

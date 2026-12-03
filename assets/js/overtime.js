@@ -4,10 +4,18 @@
     const feedback = document.getElementById('overtime-feedback');
     const employeeRows = document.getElementById('employee-overtime-rows');
     const adminRows = document.getElementById('admin-overtime-rows');
+    const permissions = Array.isArray(window.lumiCinePermissions)
+        ? window.lumiCinePermissions
+        : [];
     const statusLabels = {
         pending: 'Chờ duyệt',
         approved: 'Đã duyệt',
         rejected: 'Từ chối',
+    };
+    const stageLabels = {
+        hr_intake: 'Chờ HR tiếp nhận',
+        department_confirmation: 'Chờ trưởng phòng xác nhận',
+        executive_approval: 'Chờ phê duyệt',
     };
     let requests = [];
     let isLoading = false;
@@ -29,11 +37,30 @@
         timeStyle: 'short',
     }).format(new Date(value));
 
-    const createStatus = (status) => {
+    const createStatus = (status, stage = null) => {
         const badge = document.createElement('span');
         badge.className = `overtime-status overtime-status-${status}`;
-        badge.textContent = statusLabels[status];
+        badge.textContent = stageLabels[stage] || statusLabels[status];
         return badge;
+    };
+
+    const actionsFor = (request) => {
+        if (request.workflow_stage === 'hr_intake' && permissions.includes('overtime.receive')) {
+            return [['receive', 'Tiếp nhận', 'overtime-button overtime-button-approve']];
+        }
+        if (request.workflow_stage === 'department_confirmation' && permissions.includes('overtime.confirm')) {
+            return [
+                ['confirm', 'Xác nhận', 'overtime-button overtime-button-approve'],
+                ['reject', 'Từ chối', 'overtime-button overtime-button-reject'],
+            ];
+        }
+        if (request.workflow_stage === 'executive_approval' && permissions.includes('overtime.approve')) {
+            return [
+                ['approve', 'Phê duyệt', 'overtime-button overtime-button-approve'],
+                ['reject', 'Từ chối', 'overtime-button overtime-button-reject'],
+            ];
+        }
+        return [];
     };
 
     const overlapsAdministrativeHours = (start, end) => {
@@ -65,7 +92,9 @@
         employeeRows.replaceChildren();
         if (requests.length === 0) {
             const row = employeeRows.insertRow();
-            makeCell(row, 'Bạn chưa có đơn đăng ký tăng ca nào.');
+            makeCell(row, permissions.includes('overtime.self.view')
+                ? 'Bạn chưa có đơn đăng ký tăng ca nào.'
+                : 'Bạn chưa được cấp quyền xem danh sách đơn tăng ca.');
             row.cells[0].colSpan = 3;
             return;
         }
@@ -74,7 +103,7 @@
             const row = employeeRows.insertRow();
             makeCell(row, `${formatDateTime(request.start)} – ${formatDateTime(request.end)}`);
             makeCell(row, request.reason, 'overtime-reason');
-            row.insertCell().append(createStatus(request.status));
+            row.insertCell().append(createStatus(request.status, request.workflow_stage));
         });
     };
 
@@ -96,27 +125,24 @@
             makeCell(row, formatDateTime(request.start));
             makeCell(row, formatDateTime(request.end));
             makeCell(row, request.reason, 'overtime-reason');
-            row.insertCell().append(createStatus(request.status));
+            row.insertCell().append(createStatus(request.status, request.workflow_stage));
             const actionCell = row.insertCell();
-            if (request.status !== 'pending') {
+            const availableActions = request.status === 'pending' ? actionsFor(request) : [];
+            if (availableActions.length === 0) {
                 actionCell.textContent = '—';
                 return;
             }
             const actions = document.createElement('div');
             actions.className = 'overtime-actions';
-            [
-                ['approved', 'Duyệt', 'overtime-button overtime-button-approve'],
-                ['rejected', 'Từ chối', 'overtime-button overtime-button-reject'],
-            ].forEach(([status, label, className]) => {
+            availableActions.forEach(([action, label, className]) => {
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.className = className;
-                button.dataset.status = status;
+                button.dataset.workflowAction = action;
                 button.dataset.requestId = String(request.id);
                 button.textContent = label;
-                actionCell.append(button);
+                actions.append(button);
             });
-            actions.append(...actionCell.querySelectorAll('button'));
             actionCell.append(actions);
         });
     };
@@ -127,8 +153,15 @@
     };
 
     const loadRequests = async () => {
+        if (employeeRows && !permissions.includes('overtime.self.view')) {
+            requests = [];
+            renderEmployeeRequests();
+            return true;
+        }
         try {
-            const result = await window.lumiCineApi('overtime');
+            const result = await window.lumiCineApi('overtime', {
+                query: employeeRows ? { view: 'self' } : {},
+            });
             requests = result.requests;
             render();
             return true;
@@ -207,22 +240,20 @@
 
     if (adminRows) {
         adminRows.addEventListener('click', async (event) => {
-            const button = event.target.closest('button[data-status][data-request-id]');
+            const button = event.target.closest('button[data-workflow-action][data-request-id]');
             if (!button || isLoading) return;
             isLoading = true;
             try {
                 await window.lumiCineApi('overtime', {
                     method: 'POST',
                     body: {
-                        operation: 'review',
+                        operation: 'workflow',
                         id: button.dataset.requestId,
-                        status: button.dataset.status,
+                        action: button.dataset.workflowAction,
                     },
                 });
                 if (await loadRequests()) {
-                    showMessage(button.dataset.status === 'approved'
-                        ? 'Đã duyệt đơn tăng ca.'
-                        : 'Đã từ chối đơn tăng ca.');
+                    showMessage('Đã cập nhật bước xử lý đơn tăng ca.');
                 } else {
                     showMessage('Đơn đã được xử lý, nhưng không thể tải lại danh sách từ database.', true);
                 }
