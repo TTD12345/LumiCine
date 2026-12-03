@@ -273,13 +273,6 @@ class HomeController
                 $scopeEmployeeIds
             )
             : [];
-        $employeeMappings = $section === 'employees'
-            && $scope['company']
-            ? $workforce->listEmployeeAccountMappings()
-            : [];
-        $mappingEmployees = $section === 'employees'
-            ? $workforce->listEmployees($scopeDepartmentIds, $scopeEmployeeIds)
-            : [];
         $managedEmployees = $section === 'employees'
             ? $workforce->listManagedEmployees($scopeDepartmentIds, $scopeEmployeeIds)
             : [];

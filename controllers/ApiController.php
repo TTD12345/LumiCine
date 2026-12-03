@@ -187,6 +187,21 @@ class ApiController
             if ($resource === 'employees') {
                 if ($method === 'GET') {
                     $this->requirePermission((int) $user['id'], 'employees.view');
+                    if (array_key_exists('profileId', $_GET)) {
+                        $profileId = filter_var($_GET['profileId'], FILTER_VALIDATE_INT);
+                        if ($profileId === false || $profileId < 1) {
+                            throw new InvalidArgumentException('Mã hồ sơ nhân viên không hợp lệ.');
+                        }
+                        $this->requireEmployeeAccess(
+                            $authorization,
+                            $user,
+                            $linkedEmployeeId,
+                            'employees.view',
+                            'view',
+                            (int) $profileId
+                        );
+                        $this->respond(['profile' => $workforce->employeeProfile((int) $profileId)]);
+                    }
                     $includeInactive = ($_GET['includeInactive'] ?? '') === '1';
                     $this->respond([
                         'employees' => $includeInactive

@@ -390,13 +390,13 @@ h1, h2, p { margin-top: 0; }
 .payroll-settings-help { margin: 0; color: #8492a2; font-size: 9px; line-height: 1.6; }
 .payroll-settings-feedback { min-height: 16px; margin: 0 19px 14px; color: #256c4a; font-size: 10px; }
 .payroll-settings-feedback[data-state="error"] { color: #b54747; }
-.mapping-select { min-width: 230px; max-width: 100%; height: 34px; border: 1px solid #e1e8ef; border-radius: 7px; background: #fff; padding: 0 8px; color: #435b73; font-size: 9px; }
 .mapping-feedback { min-height: 16px; margin: 10px 19px 0; color: #256c4a; font-size: 10px; }
-.mapping-save { white-space: nowrap; }
 .workforce-card-header { align-items: flex-start; }
 .workforce-card-header .button { flex: 0 0 auto; }
 .workforce-row-actions { display: flex; gap: 6px; white-space: nowrap; }
 .workforce-row-actions .button { min-height: 30px; padding: 0 9px; font-size: 9px; }
+.employee-id-link { border: 0; background: transparent; padding: 0; color: #2874c8; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.employee-id-link:focus-visible { border-radius: 3px; outline: 2px solid #2874c8; outline-offset: 3px; }
 #employee-management-feedback[data-state="error"], #department-management-feedback[data-state="error"] { color: #b54747; }
 #employee-management-feedback[data-state="success"], #department-management-feedback[data-state="success"] { color: #256c4a; }
 .workforce-dialog { width: min(590px, calc(100% - 28px)); }
@@ -413,6 +413,13 @@ h1, h2, p { margin-top: 0; }
 .workforce-dialog-feedback[data-state="error"] { color: #b54747; }
 .workforce-form .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #edf1f5; padding-top: 13px; }
 .workforce-form .dialog-actions .button { min-height: 34px; font-size: 9px; }
+.employee-profile-dialog { width: min(680px, calc(100% - 28px)); }
+.employee-profile-dialog .dialog-actions { display: flex; justify-content: flex-end; border-top: 1px solid #edf1f5; padding-top: 13px; }
+.workforce-profile-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; margin: 14px 0; }
+.workforce-profile-details[hidden] { display: none; }
+.workforce-profile-details > div { min-width: 0; }
+.workforce-profile-details dt { margin-bottom: 4px; color: #8492a2; font-size: 9px; }
+.workforce-profile-details dd { overflow-wrap: anywhere; margin: 0; color: #435b73; font-size: 10px; font-weight: 700; }
 .settings-grid input { height: 38px; border: 1px solid #e1e8ef; border-radius: 7px; background: #fff; padding: 0 9px; color: #435b73; }
 .holiday-dialog { width: min(590px, calc(100% - 28px)); max-height: min(85vh, 760px); overflow: auto; border: 1px solid #e2eaf1; border-radius: 13px; padding: 0; color: var(--ink); box-shadow: 0 20px 65px #1835532b; }
 .holiday-dialog::backdrop { background: #10243b77; backdrop-filter: blur(2px); }
@@ -511,6 +518,7 @@ h1, h2, p { margin-top: 0; }
     .period-control { margin-right: auto; }
     .button { min-height: 35px; padding: 0 9px; font-size: 9px; }
     .summary-card { min-height: 117px; padding: 11px; }
+    .workforce-profile-details { grid-template-columns: 1fr; }
     .summary-trend { padding: 4px 5px; font-size: 7px; }
     .summary-label { font-size: 9px; }
     .summary-foot { font-size: 7px; }
@@ -523,6 +531,7 @@ h1, h2, p { margin-top: 0; }
     .table-toolbar-note { max-width: 105px; text-align: right; line-height: 1.4; }
     .detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .holiday-dialog-content { padding: 15px; }
+    .workforce-profile-details { grid-template-columns: 1fr; }
     .holiday-add-form { grid-template-columns: 1fr 1fr; }
     .holiday-add-form .button { grid-column: 1 / -1; }
     .detail-profile { align-items: flex-start; flex-wrap: wrap; }
