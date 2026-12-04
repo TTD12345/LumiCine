@@ -232,7 +232,18 @@ $attendanceSummary = !$hasPermission('attendance.self.view')
                     </section>
                 <?php endif; ?>
             <?php elseif ($isSchedule): ?>
-                <section class="schedule-card"><div class="schedule-heading"><div><h2>Ca làm việc hôm nay</h2><p>Danh sách ca được phân công cho nhân viên.</p></div></div><div class="employee-table-wrap"><table class="employee-table"><thead><tr><th>Nhân viên</th><th>Bộ phận</th><th>Thời gian</th><th>Địa điểm</th><th>Trạng thái</th></tr></thead><tbody><?php foreach ($employeeShifts as $shift): ?><tr><td><?= $escape($shift['name']) ?></td><td><?= $escape($shift['department']) ?></td><td><?= $escape(substr($shift['start'], 0, 5)) ?> – <?= $escape(substr($shift['end'], 0, 5)) ?></td><td><?= $escape($shift['location']) ?></td><td><span class="shift-status <?= $escape($shift['status']) ?>"><?= $escape(['active' => 'Đang diễn ra', 'upcoming' => 'Sắp bắt đầu', 'completed' => 'Hoàn thành'][$shift['status']]) ?></span></td></tr><?php endforeach; ?><?php if (!$employeeShifts): ?><tr><td colspan="5">Chưa có ca làm việc được phân công hôm nay.</td></tr><?php endif; ?></tbody></table></div></section>
+                <section class="schedule-card" id="schedule">
+                    <div class="schedule-heading">
+                        <div><h2>Ca làm việc ngày <?= $escape((new DateTimeImmutable($scheduleDate))->format('d/m/Y')) ?></h2><p>Danh sách ca được phân công cho nhân viên.</p></div>
+                        <form class="employee-schedule-date" method="get">
+                            <input type="hidden" name="action" value="schedule">
+                            <label for="employee-schedule-date">Ngày làm việc</label>
+                            <input id="employee-schedule-date" name="date" type="date" value="<?= $escape($scheduleDate) ?>">
+                            <button class="secondary-button" type="submit">Xem ngày</button>
+                        </form>
+                    </div>
+                    <div class="employee-table-wrap"><table class="employee-table"><thead><tr><th>Nhân viên</th><th>Bộ phận</th><th>Thời gian</th><th>Địa điểm</th><th>Trạng thái</th></tr></thead><tbody><?php foreach ($employeeShifts as $shift): ?><tr><td><?= $escape($shift['name']) ?></td><td><?= $escape($shift['department']) ?></td><td><?= $escape(substr($shift['start'], 0, 5)) ?> – <?= $escape(substr($shift['end'], 0, 5)) ?></td><td><?= $escape($shift['location']) ?></td><td><span class="shift-status <?= $escape($shift['status']) ?>"><?= $escape(['active' => 'Đang diễn ra', 'upcoming' => 'Sắp bắt đầu', 'completed' => 'Hoàn thành'][$shift['status']]) ?></span></td></tr><?php endforeach; ?><?php if (!$employeeShifts): ?><tr><td colspan="5">Không có ca làm việc được phân công trong ngày này.</td></tr><?php endif; ?></tbody></table></div>
+                </section>
             <?php else: ?>
                 <section class="schedule-card section-placeholder"><div class="schedule-heading"><div><h2><?= $escape($page['title']) ?></h2><p>Nội dung chức năng đang sẵn sàng trên trang riêng này.</p></div></div></section>
             <?php endif; ?>
@@ -269,15 +280,15 @@ $attendanceSummary = !$hasPermission('attendance.self.view')
 <script>window.lumiCinePermissions = <?= json_encode(array_values($permissionCodes), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <?php require PATH_VIEW . 'api-config.php'; ?>
 <script src="assets/js/employee-section.js" defer></script>
-<script src="assets/js/notification-badge.js" defer></script>
+<script src="assets/js/notification-badge.js?v=20261205" defer></script>
 <?php if ($isTimesheet || $isRequests || $isNotifications || $isProfile): ?>
-    <script src="assets/js/employee-personal.js" defer></script>
+    <script src="assets/js/employee-personal.js?v=20261204" defer></script>
 <?php endif; ?>
 <?php if ($isOvertime): ?>
-    <script src="assets/js/overtime.js" defer></script>
+    <script src="assets/js/overtime.js?v=20261205" defer></script>
 <?php endif; ?>
 <?php if ($isLeave): ?>
-    <script src="assets/js/leave.js" defer></script>
+    <script src="assets/js/leave.js?v=20261205" defer></script>
 <?php endif; ?>
 </body>
 </html>

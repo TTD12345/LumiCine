@@ -7,6 +7,7 @@ if (!defined('APP_BOOTSTRAPPED')) {
 $escape = static fn ($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $hasPermission = static fn (string $code): bool => in_array($code, $permissionCodes, true);
 $hasAnyPermission = static fn (array $codes): bool => array_intersect($codes, $permissionCodes) !== [];
+$canShowNotifications = $hasPermission('notifications.self');
 $employeeMenuLabel = $hasPermission('employees.manage') ? 'Quản lý nhân viên' : 'Xem nhân viên';
 $recruitmentMenuLabel = $hasPermission('recruitment.manage') ? 'Quản lý tuyển dụng' : 'Giám sát tuyển dụng';
 $leaveTypeLabels = [
@@ -110,9 +111,9 @@ $statusFor = static function (array $employee): array {
                 </div>
             </div>
             <div class="topbar-actions">
-                <button class="icon-button notification-button" type="button" id="notification-button" data-notification-url="index.php?action=admin-overtime" aria-label="Thông báo">
+                <?php if ($canShowNotifications): ?><button class="icon-button notification-button" type="button" id="notification-button" data-notification-url="index.php?action=notifications" aria-label="Thông báo">
                     <i class="bi bi-bell" aria-hidden="true"></i><span class="notification-indicator" id="notification-indicator" hidden></span>
-                </button>
+                </button><?php endif; ?>
                 <span class="topbar-divider"></span>
                 <button class="user-menu" type="button" id="admin-account-menu-button" aria-haspopup="menu" aria-expanded="false" aria-label="Tài khoản <?= htmlspecialchars($currentUser['display_name'], ENT_QUOTES, 'UTF-8') ?>">
                     <span class="avatar avatar-admin"><?= htmlspecialchars($currentUser['initials'], ENT_QUOTES, 'UTF-8') ?></span>
@@ -385,6 +386,6 @@ $statusFor = static function (array $employee): array {
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <?php require PATH_VIEW . 'api-config.php'; ?>
 <script src="assets/js/attendance.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/attendance.js') ?>" defer></script>
-<script src="assets/js/notification-badge.js" defer></script>
+<script src="assets/js/notification-badge.js?v=20261205" defer></script>
 </body>
 </html>

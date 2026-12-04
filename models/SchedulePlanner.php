@@ -573,6 +573,7 @@ class SchedulePlanner extends BaseModel
                     'work_date' => $date,
                     'location' => trim($location),
                 ]);
+                $assignmentId = (int) $this->pdo->lastInsertId();
                 NotificationModel::sendToEmployee(
                     $this->pdo,
                     $employeeId,
@@ -585,7 +586,10 @@ class SchedulePlanner extends BaseModel
                         substr((string) $rule['end'], 0, 5),
                         trim($location)
                     ),
-                    'schedule'
+                    'schedule',
+                    '?action=schedule&date=' . $date . '#schedule',
+                    'schedule',
+                    $assignmentId
                 );
                 $context['events'][$employeeId][] = $this->eventForRule($employee, $rule, $date);
             }

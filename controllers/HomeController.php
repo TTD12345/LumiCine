@@ -173,8 +173,25 @@ class HomeController
             $this->showForbidden();
             return;
         }
+        $scheduleDate = date('Y-m-d');
+        if (in_array($section, ['schedule', 'shift'], true) && isset($_GET['date'])) {
+            $requestedDate = $_GET['date'];
+            $parsedDate = is_string($requestedDate)
+                ? DateTimeImmutable::createFromFormat('!Y-m-d', $requestedDate)
+                : false;
+            $dateErrors = DateTimeImmutable::getLastErrors();
+            if (
+                !$parsedDate
+                || $parsedDate->format('Y-m-d') !== $requestedDate
+                || ($dateErrors !== false && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0))
+            ) {
+                http_response_code(400);
+                return;
+            }
+            $scheduleDate = $requestedDate;
+        }
         $employeeShifts = in_array($section, ['schedule', 'shift'], true)
-            ? $workforce->listAssignments(date('Y-m-d'), $employeeId, true, false, [], [$employeeId])
+            ? $workforce->listAssignments($scheduleDate, $employeeId, true, false, [], [$employeeId])
             : [];
         $canSubmitOvertime = $employeeId !== null
             && in_array('overtime.submit', $permissionCodes, true);
@@ -199,6 +216,21 @@ class HomeController
         $managementLandingAction = $this->managementLandingAction($permissionCodes);
         $csrfToken = $this->csrfToken();
         require_once PATH_VIEW . 'employee_section.php';
+    }
+
+    public function notifications(): void
+    {
+        $currentUser = $this->requireUser();
+        $authorization = new AuthorizationModel();
+        $permissionCodes = $authorization->permissionCodes((int) $currentUser['id']);
+        if (!in_array('notifications.self', $permissionCodes, true)) {
+            $this->showForbidden();
+            return;
+        }
+
+        $roleLabel = self::ROLE_LABELS[$currentUser['role']];
+        $csrfToken = $this->csrfToken();
+        require PATH_VIEW . 'notifications.php';
     }
 
     public function adminSection(string $section)
@@ -309,16 +341,10 @@ class HomeController
             )
             : [];
         $scheduleEmployees = $section === 'schedule'
-            ? array_values(array_filter(
-                $workforce->listEmployees($scopeDepartmentIds, $scopeEmployeeIds),
-                static fn (array $employee): bool => $employee['employee_type'] === WorkSchedule::INTERN
-            ))
+            ? $workforce->listEmployees($scopeDepartmentIds, $scopeEmployeeIds)
             : [];
         $scheduleFilterEmployees = $section === 'schedule'
-            ? array_values(array_filter(
-                $workforce->listManagedEmployees($scopeDepartmentIds, $scopeEmployeeIds),
-                static fn (array $employee): bool => $employee['employee_type'] === WorkSchedule::INTERN
-            ))
+            ? $workforce->listManagedEmployees($scopeDepartmentIds, $scopeEmployeeIds)
             : [];
         $scheduleShiftTypes = $section === 'schedule'
             ? $workforce->listShiftTypes()

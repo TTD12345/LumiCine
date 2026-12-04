@@ -199,6 +199,6 @@ $canShowNotifications = $hasPermission('notifications.self');
 <?php require PATH_VIEW . 'api-config.php'; ?>
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
 <script src="assets/js/employee-attendance.js" defer></script>
-<script src="assets/js/notification-badge.js" defer></script>
+<script src="assets/js/notification-badge.js?v=20261205" defer></script>
 </body>
 </html>

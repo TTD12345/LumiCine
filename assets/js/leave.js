@@ -222,6 +222,7 @@
                     form.reset();
                     dialog.close();
                     await loadRequests();
+                    window.dispatchEvent(new CustomEvent('lumicine:notifications-changed'));
                     showMessage('Đã gửi đơn nghỉ phép để quản trị viên xem xét.');
                 } catch (error) {
                     showMessage(error instanceof Error ? error.message : 'Không thể gửi đơn nghỉ phép.', true);
@@ -259,6 +260,7 @@
                     },
                 });
                 await loadRequests();
+                window.dispatchEvent(new CustomEvent('lumicine:notifications-changed'));
                 showMessage('Đã cập nhật bước xử lý đơn nghỉ phép.');
             } catch (error) {
                 showMessage(error instanceof Error ? error.message : 'Không thể xử lý đơn nghỉ phép.', true);
