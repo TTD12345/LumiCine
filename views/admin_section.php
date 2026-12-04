@@ -12,14 +12,8 @@ $canManageDepartments = in_array('departments.manage', $permissionCodes, true);
 $canManageAccounts = in_array('accounts.manage', $permissionCodes, true);
 $canAssignShifts = in_array('shift.assign', $permissionCodes, true);
 $canManageShiftTypes = in_array('shifts.manage', $permissionCodes, true);
-$canShowAdminNotifications = ($hasEmployeePortal && $hasAnyPermission(['notifications.self']))
-    || $hasAnyPermission([
-    'leave.view', 'leave.receive', 'leave.confirm', 'leave.approve',
-    'overtime.view', 'overtime.receive', 'overtime.confirm', 'overtime.approve',
-]);
-$adminNotificationTarget = $hasEmployeePortal && in_array('notifications.self', $permissionCodes, true)
-    ? 'index.php?action=notifications'
-    : '?action=admin-overtime';
+$canShowAdminNotifications = $hasPermission('notifications.self');
+$adminNotificationTarget = 'index.php?action=notifications';
 $pages = [
     'overview' => ['title' => 'Tổng quan', 'kicker' => 'KHÔNG GIAN LÀM VIỆC', 'description' => 'Tổng quan hoạt động nhân sự và chấm công.'],
     'employees' => ['title' => 'Quản lý nhân viên', 'kicker' => 'NHÂN SỰ', 'description' => 'Quản lý thông tin và hồ sơ nhân viên.'],
@@ -327,7 +321,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                     <form id="schedule-form">
                         <header><div><span>THÔNG TIN CA</span><h2 id="schedule-dialog-title">Tạo ca làm việc</h2></div><button type="button" id="schedule-dialog-close" aria-label="Đóng"><i class="bi bi-x-lg"></i></button></header>
                         <div class="schedule-dialog-grid">
-                            <label class="full">Nhân viên<select name="employeeId" required><option value="">Chọn nhân viên</option><?php foreach ($scheduleEmployees as $employee): ?><option value="<?= (int) $employee['id'] ?>"><?= $escape($employee['name']) ?> - <?= $escape($employee['code']) ?></option><?php endforeach; ?></select></label>
+                            <label class="full">Nhân viên<select name="employeeId" required><option value="">Chọn nhân viên</option><?php foreach ($scheduleEmployees as $employee): ?><option value="<?= (int) $employee['id'] ?>"><?= $escape($employee['name']) ?> - <?= $escape($employee['code']) ?> (<?= $employee['employee_type'] === 'FULLTIME' ? 'Fulltime' : 'Intern' ?>)</option><?php endforeach; ?></select></label>
                             <label class="full">Loại ca làm việc
                                 <select name="shiftId" required>
                                     <option value="">Chọn ca làm việc</option>
@@ -727,7 +721,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
 <?php require PATH_VIEW . 'api-config.php'; ?>
 <script>window.lumiCinePermissions = <?= json_encode(array_values($permissionCodes), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <script src="assets/js/admin-section.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/admin-section.js') ?>" defer></script>
-<script src="assets/js/notification-badge.js" defer></script>
+<script src="assets/js/notification-badge.js?v=20261205" defer></script>
 <?php if ($isSchedule): ?>
     <?php if ($scheduleMode === 'auto'): ?>
         <script src="assets/js/auto-schedule.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/auto-schedule.js') ?>" defer></script>
@@ -743,8 +737,8 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
         <script src="assets/js/schedule.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/schedule.js') ?>" defer></script>
     <?php endif; ?>
 <?php elseif ($isOvertime): ?>
-    <script src="assets/js/overtime.js" defer></script>
-    <script src="assets/js/leave.js" defer></script>
+    <script src="assets/js/overtime.js?v=20261205" defer></script>
+    <script src="assets/js/leave.js?v=20261205" defer></script>
 <?php elseif ($isRecruitment): ?>
     <script src="assets/js/recruitment.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/recruitment.js') ?>" defer></script>
 <?php elseif ($section === 'employees'): ?>

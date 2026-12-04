@@ -116,61 +116,64 @@ class ApiController
                 )));
 
             if ($resource === 'notification-count') {
-                if ($authorization->hasPermission((int) $user['id'], 'notifications.self')) {
-                    $this->respond([
-                        'count' => $workforce->unreadNotificationsCount((int) $user['id']),
-                    ]);
-                }
-                if ($this->hasAnyPermission($authorization, (int) $user['id'], [
-                    'leave.view', 'leave.receive', 'leave.confirm', 'leave.approve',
-                    'overtime.view', 'overtime.receive', 'overtime.confirm', 'overtime.approve',
-                ])) {
-                    $requests = [];
-                    if ($authorization->hasPermission((int) $user['id'], 'leave.view')) {
-                        $requests = array_merge(
-                            $requests,
-                            $workforce->leaveRequests(null, $scopeDepartmentIds, $scopeEmployeeIds)
-                        );
-                    } elseif (
-                        $linkedEmployeeId !== null
-                        && $authorization->hasPermission((int) $user['id'], 'leave.self.view')
-                    ) {
-                        $requests = array_merge($requests, $workforce->leaveRequests($linkedEmployeeId));
-                    }
-                    if ($authorization->hasPermission((int) $user['id'], 'overtime.view')) {
-                        $requests = array_merge(
-                            $requests,
-                            $workforce->overtimeRequests(null, $scopeDepartmentIds, $scopeEmployeeIds)
-                        );
-                    } elseif (
-                        $linkedEmployeeId !== null
-                        && $authorization->hasPermission((int) $user['id'], 'overtime.self.view')
-                    ) {
-                        $requests = array_merge($requests, $workforce->overtimeRequests($linkedEmployeeId));
-                    }
-                    $count = count(array_filter(
-                        $requests,
-                        static fn (array $request): bool => $request['status'] === 'pending'
-                    ));
-                    $this->respond(['count' => $count]);
-                }
-
-                $this->respond(['error' => 'Bạn không có quyền xem thông báo.'], 403);
+                $this->requirePermission((int) $user['id'], 'notifications.self');
+                $this->respond([
+                    'count' => $workforce->unreadNotificationsCount((int) $user['id']),
+                ]);
             }
             if ($resource === 'notifications') {
                 $this->requirePermission((int) $user['id'], 'notifications.self');
                 if ($method === 'GET') {
-                    $this->respond([
-                        'notifications' => $workforce->listNotifications((int) $user['id']),
+                    $type = $_GET['type'] ?? 'all';
+                    $status = $_GET['status'] ?? 'all';
+                    $search = $_GET['search'] ?? '';
+                    $page = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT);
+                    $perPage = filter_var($_GET['perPage'] ?? $_GET['limit'] ?? 20, FILTER_VALIDATE_INT);
+                    if (
+                        !is_string($type)
+                        || !is_string($status)
+                        || !is_string($search)
+                        || $page === false
+                        || $page < 1
+                        || $page > 100000
+                        || $perPage === false
+                        || $perPage < 1
+                    ) {
+                        throw new InvalidArgumentException('Bộ lọc thông báo không hợp lệ.');
+                    }
+                    $result = $workforce->searchNotifications((int) $user['id'], [
+                        'type' => $type,
+                        'status' => $status,
+                        'search' => $search,
+                        'page' => $page,
+                        'perPage' => $perPage,
                     ]);
+                    $this->respond($result);
                 }
 
                 $payload = $this->readPayload();
-                if (($payload['operation'] ?? '') !== 'mark-read') {
-                    throw new InvalidArgumentException('Thao tác thông báo không hợp lệ.');
+                $operation = $payload['operation'] ?? '';
+                if ($operation === 'mark-all-read' || ($operation === 'mark-read' && !isset($payload['id']))) {
+                    $workforce->markNotificationsRead((int) $user['id']);
+                    $this->respond(['success' => true]);
                 }
-                $workforce->markNotificationsRead((int) $user['id']);
-                $this->respond(['success' => true]);
+                $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
+                if ($id === false || $id === null || $id < 1) {
+                    throw new InvalidArgumentException('Thông báo không hợp lệ.');
+                }
+                if ($operation === 'mark-read') {
+                    if (!$workforce->markNotificationRead((int) $user['id'], (int) $id)) {
+                        $this->respond(['error' => 'Không tìm thấy thông báo.'], 404);
+                    }
+                    $this->respond(['success' => true]);
+                }
+                if ($operation === 'delete') {
+                    if (!$workforce->deleteNotification((int) $user['id'], (int) $id)) {
+                        $this->respond(['error' => 'Không tìm thấy thông báo.'], 404);
+                    }
+                    $this->respond(['success' => true]);
+                }
+                throw new InvalidArgumentException('Thao tác thông báo không hợp lệ.');
             }
 
             if ($resource === 'positions') {

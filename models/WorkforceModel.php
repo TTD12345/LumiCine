@@ -33,7 +33,7 @@ class WorkforceModel extends BaseModel
     public function listNotifications(int $userId): array
     {
         $statement = $this->pdo->prepare(
-            'SELECT id, title, message, type,
+            'SELECT id, title, message, type, url,
                     DATE_FORMAT(created_at, \'%Y-%m-%d %H:%i:%s\') AS created_at,
                     read_at IS NULL AS unread
              FROM lumicine_notifications
@@ -46,6 +46,78 @@ class WorkforceModel extends BaseModel
         return $statement->fetchAll();
     }
 
+    public function searchNotifications(int $userId, array $filters): array
+    {
+        $categoryTypes = [
+            'schedule' => ['schedule', 'schedule_updated', 'schedule_cancelled'],
+            'overtime' => ['overtime', 'overtime_pending', 'overtime_approved', 'overtime_rejected'],
+            'leave' => ['leave', 'leave_approved', 'leave_rejected'],
+            'attendance' => ['attendance', 'attendance_late', 'attendance_missing'],
+            'system' => ['system'],
+        ];
+        $category = $filters['type'] ?? 'all';
+        $status = $filters['status'] ?? 'all';
+        $search = trim((string) ($filters['search'] ?? ''));
+        $page = max(1, (int) ($filters['page'] ?? 1));
+        $perPage = min(50, max(1, (int) ($filters['perPage'] ?? 20)));
+        if ($category !== 'all' && !isset($categoryTypes[$category])) {
+            throw new InvalidArgumentException('Loại thông báo không hợp lệ.');
+        }
+        if (!in_array($status, ['all', 'unread', 'read'], true)) {
+            throw new InvalidArgumentException('Trạng thái thông báo không hợp lệ.');
+        }
+        if (lumicineUtf8Length($search) > 100) {
+            throw new InvalidArgumentException('Từ khóa tìm kiếm quá dài.');
+        }
+
+        $conditions = ['user_id = :user_id'];
+        $parameters = ['user_id' => $userId];
+        if ($category !== 'all') {
+            $placeholders = [];
+            foreach ($categoryTypes[$category] as $index => $type) {
+                $placeholder = 'type_' . $index;
+                $placeholders[] = ':' . $placeholder;
+                $parameters[$placeholder] = $type;
+            }
+            $conditions[] = 'type IN (' . implode(', ', $placeholders) . ')';
+        }
+        if ($status === 'unread') {
+            $conditions[] = 'read_at IS NULL';
+        } elseif ($status === 'read') {
+            $conditions[] = 'read_at IS NOT NULL';
+        }
+        if ($search !== '') {
+            $conditions[] = '(title LIKE :title_search OR message LIKE :message_search)';
+            $parameters['title_search'] = '%' . $search . '%';
+            $parameters['message_search'] = '%' . $search . '%';
+        }
+        $where = implode(' AND ', $conditions);
+        $count = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM lumicine_notifications WHERE ' . $where
+        );
+        $count->execute($parameters);
+        $total = (int) $count->fetchColumn();
+        $offset = ($page - 1) * $perPage;
+        $statement = $this->pdo->prepare(
+            'SELECT id, title, message, type, url, entity_type, entity_id,
+                    DATE_FORMAT(created_at, \'%Y-%m-%d %H:%i:%s\') AS created_at,
+                    read_at IS NULL AS unread
+             FROM lumicine_notifications
+             WHERE ' . $where . '
+             ORDER BY created_at DESC, id DESC
+             LIMIT ' . $perPage . ' OFFSET ' . $offset
+        );
+        $statement->execute($parameters);
+
+        return [
+            'notifications' => $statement->fetchAll(),
+            'total' => $total,
+            'page' => $page,
+            'perPage' => $perPage,
+            'pages' => max(1, (int) ceil($total / $perPage)),
+        ];
+    }
+
     public function markNotificationsRead(int $userId): void
     {
         $statement = $this->pdo->prepare(
@@ -54,6 +126,36 @@ class WorkforceModel extends BaseModel
              WHERE user_id = :user_id AND read_at IS NULL'
         );
         $statement->execute(['user_id' => $userId]);
+    }
+
+    public function markNotificationRead(int $userId, int $notificationId): bool
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE lumicine_notifications
+             SET read_at = COALESCE(read_at, CURRENT_TIMESTAMP)
+             WHERE id = :id AND user_id = :user_id'
+        );
+        $statement->execute(['id' => $notificationId, 'user_id' => $userId]);
+        if ($statement->rowCount() > 0) {
+            return true;
+        }
+
+        $check = $this->pdo->prepare(
+            'SELECT 1 FROM lumicine_notifications WHERE id = :id AND user_id = :user_id'
+        );
+        $check->execute(['id' => $notificationId, 'user_id' => $userId]);
+
+        return $check->fetchColumn() !== false;
+    }
+
+    public function deleteNotification(int $userId, int $notificationId): bool
+    {
+        $statement = $this->pdo->prepare(
+            'DELETE FROM lumicine_notifications WHERE id = :id AND user_id = :user_id'
+        );
+        $statement->execute(['id' => $notificationId, 'user_id' => $userId]);
+
+        return $statement->rowCount() > 0;
     }
 
     public function employeeProfile(int $employeeId): array
@@ -790,13 +892,6 @@ class WorkforceModel extends BaseModel
             return null;
         }
 
-        if ($employee['employee_type'] === WorkSchedule::FULLTIME) {
-            $schedule = WorkSchedule::fixedSchedule(WorkSchedule::FULLTIME, $date);
-            return $schedule === null
-                ? null
-                : $schedule + ['assignment_id' => null, 'location' => ''];
-        }
-
         $statement = $this->pdo->prepare(
             'SELECT a.id AS assignment_id, s.ten_ca AS shift_name,
                     s.gio_bat_dau AS shift_start, s.gio_ket_thuc AS shift_end,
@@ -820,7 +915,18 @@ class WorkforceModel extends BaseModel
         $statement->execute(['employee_id' => $employeeId, 'work_date' => $date]);
         $schedule = $statement->fetch();
 
-        return $schedule === false ? null : $schedule;
+        if ($schedule !== false) {
+            return $schedule;
+        }
+
+        if ($employee['employee_type'] === WorkSchedule::FULLTIME) {
+            $schedule = WorkSchedule::fixedSchedule(WorkSchedule::FULLTIME, $date);
+            return $schedule === null
+                ? null
+                : $schedule + ['assignment_id' => null, 'location' => ''];
+        }
+
+        return null;
     }
 
     private function fulltimeAttendanceRecords(
@@ -855,6 +961,36 @@ class WorkforceModel extends BaseModel
         $records = [];
         foreach ($statement->fetchAll() as $record) {
             $records[(int) $record['employee_id']][(string) $record['work_date']] = $record;
+        }
+
+        $assignmentSql = 'SELECT a.nhan_vien_id AS employee_id, a.ngay_lam AS work_date,
+                                 s.gio_bat_dau AS shift_start, s.gio_ket_thuc AS shift_end,
+                                 DATE_FORMAT(c.thoi_gian_vao, \'%H:%i\') AS check_in,
+                                 DATE_FORMAT(c.thoi_gian_ra, \'%H:%i\') AS check_out,
+                                 COALESCE(c.tong_phut_lam, 0) AS worked_minutes,
+                                 (c.trang_thai = \'VANG_MAT\') AS is_absent,
+                                 c.trang_thai AS attendance_status
+                          FROM phan_ca a
+                          INNER JOIN nhan_vien e ON e.id = a.nhan_vien_id
+                          INNER JOIN ca_lam_viec s ON s.id = a.ca_lam_viec_id
+                          LEFT JOIN cham_cong c ON c.phan_ca_id = a.id
+                          WHERE e.loai_nhan_vien = \'FULLTIME\'
+                            AND a.trang_thai = \'DA_PHAN\'
+                            AND a.ngay_lam BETWEEN :from_date AND :to_date';
+        $assignmentParameters = ['from_date' => $fromDate, 'to_date' => $toDate];
+        if ($employeeIds !== []) {
+            $placeholders = [];
+            foreach (array_values($employeeIds) as $index => $employeeId) {
+                $placeholder = 'assigned_employee_' . $index;
+                $placeholders[] = ':' . $placeholder;
+                $assignmentParameters[$placeholder] = (int) $employeeId;
+            }
+            $assignmentSql .= ' AND e.id IN (' . implode(', ', $placeholders) . ')';
+        }
+        $assignmentStatement = $this->pdo->prepare($assignmentSql);
+        $assignmentStatement->execute($assignmentParameters);
+        foreach ($assignmentStatement->fetchAll() as $assignment) {
+            $records[(int) $assignment['employee_id']][(string) $assignment['work_date']] = $assignment;
         }
 
         return $records;
@@ -926,7 +1062,12 @@ class WorkforceModel extends BaseModel
         ?array $attendance,
         array $employeeLeavePeriods
     ): ?array {
-        $schedule = WorkSchedule::fixedSchedule(WorkSchedule::FULLTIME, $date);
+        $schedule = !empty($attendance['shift_start']) && !empty($attendance['shift_end'])
+            ? [
+                'shift_start' => (string) $attendance['shift_start'],
+                'shift_end' => (string) $attendance['shift_end'],
+            ]
+            : WorkSchedule::fixedSchedule(WorkSchedule::FULLTIME, $date);
         if ($schedule === null) {
             return null;
         }
@@ -945,11 +1086,32 @@ class WorkforceModel extends BaseModel
             $workedMinutes = max(0, (int) (($checkOutAt - $checkInAt) / 60));
         }
 
-        $lateMinutes = $hasCheckIn
-            ? max(0, (int) ((strtotime($date . ' ' . $checkIn) - strtotime($date . ' 09:00:00')) / 60))
+        $shiftStart = new DateTimeImmutable($date . ' ' . $schedule['shift_start']);
+        $shiftEnd = new DateTimeImmutable($date . ' ' . $schedule['shift_end']);
+        if ($shiftEnd <= $shiftStart) {
+            $shiftEnd = $shiftEnd->modify('+1 day');
+        }
+        $checkInAt = $hasCheckIn
+            ? new DateTimeImmutable($date . ' ' . $checkIn)
+            : null;
+        $checkOutAt = $hasCheckOut
+            ? new DateTimeImmutable($date . ' ' . $checkOut)
+            : null;
+        if (
+            $checkInAt !== null
+            && $checkInAt < $shiftStart
+            && $shiftEnd->format('Y-m-d') > $shiftStart->format('Y-m-d')
+        ) {
+            $checkInAt = $checkInAt->modify('+1 day');
+        }
+        if ($checkOutAt !== null && $checkInAt !== null && $checkOutAt <= $checkInAt) {
+            $checkOutAt = $checkOutAt->modify('+1 day');
+        }
+        $lateMinutes = $checkInAt !== null
+            ? max(0, (int) (($checkInAt->getTimestamp() - $shiftStart->getTimestamp()) / 60))
             : 0;
-        $earlyMinutes = $hasCheckOut
-            ? max(0, (int) ((strtotime($date . ' 17:00:00') - strtotime($date . ' ' . $checkOut)) / 60))
+        $earlyMinutes = $checkOutAt !== null
+            ? max(0, (int) (($shiftEnd->getTimestamp() - $checkOutAt->getTimestamp()) / 60))
             : 0;
         $leave = $this->leaveCoverage(
             $employeeLeavePeriods,
@@ -990,6 +1152,17 @@ class WorkforceModel extends BaseModel
         ];
     }
 
+    private function hasShiftEnded(string $date, string $startTime, string $endTime): bool
+    {
+        $start = new DateTimeImmutable($date . ' ' . $startTime);
+        $end = new DateTimeImmutable($date . ' ' . $endTime);
+        if ($end <= $start) {
+            $end = $end->modify('+1 day');
+        }
+
+        return new DateTimeImmutable() >= $end;
+    }
+
     private function overtimeMinutesByDate(int $employeeId, string $fromDate, string $toDate): array
     {
         $statement = $this->pdo->prepare(
@@ -1025,44 +1198,8 @@ class WorkforceModel extends BaseModel
     ): array
     {
         $this->validateDate($date);
-        if ($includeFulltimeDefault && $employeeId !== null) {
-            $employee = $this->employeeScheduleIdentity($employeeId);
-            if (
-                $employee !== null
-                && (int) $employee['active'] === 1
-                && ($employee['termination_date'] === null || $date < $employee['termination_date'])
-                && $employee['employee_type'] === WorkSchedule::FULLTIME
-            ) {
-                $schedule = WorkSchedule::fixedSchedule(WorkSchedule::FULLTIME, $date);
-                if ($schedule === null) {
-                    return [];
-                }
-                $now = new DateTimeImmutable();
-                $start = new DateTimeImmutable($date . ' ' . $schedule['shift_start']);
-                $end = new DateTimeImmutable($date . ' ' . $schedule['shift_end']);
-                return [[
-                    'id' => 'fulltime-' . $employeeId . '-' . $date,
-                    'work_date' => $date,
-                    'employee_id' => $employeeId,
-                    'employee_code' => $employee['employee_code'],
-                    'name' => $employee['name'],
-                    'role' => $employee['role'],
-                    'department' => $employee['department'],
-                    'shift_id' => 0,
-                    'shift_name' => $schedule['shift_name'],
-                    'start' => $schedule['shift_start'],
-                    'end' => $schedule['shift_end'],
-                    'break_start' => null,
-                    'break_end' => null,
-                    'location' => '',
-                    'status' => $now < $start ? 'upcoming' : ($now < $end ? 'active' : 'completed'),
-                    'expected_minutes' => 480,
-                ]];
-            }
-        }
         $sql = $this->assignmentQuery()
             . ' WHERE a.ngay_lam = :work_date AND a.trang_thai = \'DA_PHAN\'
-                    AND e.loai_nhan_vien = \'INTERN\'
                     AND (e.ngay_nghi_viec IS NULL OR a.ngay_lam < e.ngay_nghi_viec)';
         $parameters = ['work_date' => $date];
         if ($employeeId !== null) {
@@ -1082,6 +1219,40 @@ class WorkforceModel extends BaseModel
         $statement = $this->pdo->prepare($sql);
         $statement->execute($parameters);
         $assignments = $this->prepareAssignments($statement->fetchAll());
+        if ($assignments === [] && $includeFulltimeDefault && $employeeId !== null) {
+            $employee = $this->employeeScheduleIdentity($employeeId);
+            if (
+                $employee !== null
+                && (int) $employee['active'] === 1
+                && ($employee['termination_date'] === null || $date < $employee['termination_date'])
+                && $employee['employee_type'] === WorkSchedule::FULLTIME
+            ) {
+                $schedule = WorkSchedule::fixedSchedule(WorkSchedule::FULLTIME, $date);
+                if ($schedule !== null) {
+                    $now = new DateTimeImmutable();
+                    $start = new DateTimeImmutable($date . ' ' . $schedule['shift_start']);
+                    $end = new DateTimeImmutable($date . ' ' . $schedule['shift_end']);
+                    $assignments[] = [
+                        'id' => 'fulltime-' . $employeeId . '-' . $date,
+                        'work_date' => $date,
+                        'employee_id' => $employeeId,
+                        'employee_code' => $employee['employee_code'],
+                        'name' => $employee['name'],
+                        'role' => $employee['role'],
+                        'department' => $employee['department'],
+                        'shift_id' => 0,
+                        'shift_name' => $schedule['shift_name'],
+                        'start' => $schedule['shift_start'],
+                        'end' => $schedule['shift_end'],
+                        'break_start' => null,
+                        'break_end' => null,
+                        'location' => '',
+                        'status' => $now < $start ? 'upcoming' : ($now < $end ? 'active' : 'completed'),
+                        'expected_minutes' => 480,
+                    ];
+                }
+            }
+        }
         if ($includeUnassignedInterns && $employeeId === null) {
             $scopeClause = '';
             $unassignedParameters = [
@@ -1165,7 +1336,6 @@ class WorkforceModel extends BaseModel
         $sql = $this->assignmentQuery()
             . ' WHERE a.ngay_lam BETWEEN :from_date AND :to_date
                     AND a.trang_thai = \'DA_PHAN\'
-                    AND e.loai_nhan_vien = \'INTERN\'
                     AND (e.ngay_nghi_viec IS NULL OR a.ngay_lam < e.ngay_nghi_viec)';
         $parameters = ['from_date' => $fromDate, 'to_date' => $toDate];
         $employeeId = $scopeEmployeeId ?? $selectedEmployeeId;
@@ -1316,16 +1486,33 @@ class WorkforceModel extends BaseModel
             if ($employee === false) {
                 throw new InvalidArgumentException('Nhân viên không tồn tại hoặc đã ngừng hoạt động.');
             }
-            if ($employee['loai_nhan_vien'] !== WorkSchedule::INTERN) {
-                throw new InvalidArgumentException('Chỉ nhân viên Intern mới được phân ca thủ công.');
+            if ($employee['loai_nhan_vien'] === WorkSchedule::FULLTIME) {
+                $fulltimeAssignmentSql = 'SELECT COUNT(*)
+                                          FROM phan_ca
+                                          WHERE nhan_vien_id = :employee_id
+                                            AND ngay_lam = :work_date
+                                            AND trang_thai = \'DA_PHAN\'';
+                $fulltimeAssignmentParameters = [
+                    'employee_id' => $employeeId,
+                    'work_date' => $date,
+                ];
+                if ($id !== null) {
+                    $fulltimeAssignmentSql .= ' AND id <> :excluded_id';
+                    $fulltimeAssignmentParameters['excluded_id'] = $id;
+                }
+                $fulltimeAssignmentCheck = $this->pdo->prepare($fulltimeAssignmentSql);
+                $fulltimeAssignmentCheck->execute($fulltimeAssignmentParameters);
+                if ((int) $fulltimeAssignmentCheck->fetchColumn() > 0) {
+                    throw new InvalidArgumentException(
+                        'Mỗi nhân viên Fulltime chỉ có thể có một ca được phân trong một ngày.'
+                    );
+                }
             }
-
             $previousAssignment = null;
             if ($id !== null) {
                 $assignmentCheck = $this->pdo->prepare(
-                    'SELECT a.id, e.loai_nhan_vien
+                    'SELECT a.id
                      FROM phan_ca a
-                     INNER JOIN nhan_vien e ON e.id = a.nhan_vien_id
                      WHERE a.id = :id AND a.trang_thai = \'DA_PHAN\'
                      FOR UPDATE'
                 );
@@ -1343,9 +1530,6 @@ class WorkforceModel extends BaseModel
                 $previousAssignment = $previousAssignmentStatement->fetch();
                 if ($previousAssignment === false) {
                     throw new InvalidArgumentException('Ca làm việc không tồn tại.');
-                }
-                if ($existingAssignment['loai_nhan_vien'] !== WorkSchedule::INTERN) {
-                    throw new InvalidArgumentException('Không thể sửa ca thủ công của nhân viên Fulltime.');
                 }
                 $attendanceCheck = $this->pdo->prepare(
                     'SELECT COUNT(*) FROM cham_cong WHERE phan_ca_id = :assignment_id'
@@ -1406,7 +1590,10 @@ class WorkforceModel extends BaseModel
                         (int) $previousAssignment['nhan_vien_id'],
                         'Lịch làm việc đã thay đổi',
                         'Ca làm việc ngày ' . $previousDate . ' đã được quản lý điều chỉnh.',
-                        'schedule_updated'
+                        'schedule_updated',
+                        '?action=schedule&date=' . (string) $previousAssignment['ngay_lam'] . '#schedule',
+                        'schedule',
+                        (int) $previousAssignment['id']
                     );
                 }
                 $dateLabel = (new DateTimeImmutable($date))->format('d/m/Y');
@@ -1424,7 +1611,10 @@ class WorkforceModel extends BaseModel
                     $employeeId,
                     $title,
                     $message,
-                    $isNewAssignment ? 'schedule' : 'schedule_updated'
+                    $isNewAssignment ? 'schedule' : 'schedule_updated',
+                    '?action=schedule&date=' . $date . '#schedule',
+                    'schedule',
+                    (int) $id
                 );
             }
             $this->pdo->commit();
@@ -1450,9 +1640,8 @@ class WorkforceModel extends BaseModel
         $this->pdo->beginTransaction();
         try {
             $assignment = $this->pdo->prepare(
-                'SELECT a.id, e.loai_nhan_vien
+                'SELECT a.id
                  FROM phan_ca a
-                 INNER JOIN nhan_vien e ON e.id = a.nhan_vien_id
                  WHERE a.id = :id AND a.trang_thai = \'DA_PHAN\'
                  FOR UPDATE'
             );
@@ -1469,9 +1658,6 @@ class WorkforceModel extends BaseModel
             $assignmentRow = $assignmentDetails->fetch();
             if ($assignmentRow === false) {
                 throw new InvalidArgumentException('Ca làm việc không tồn tại hoặc đã bị hủy.');
-            }
-            if ($assignmentRecord['loai_nhan_vien'] !== WorkSchedule::INTERN) {
-                throw new InvalidArgumentException('Chỉ được hủy ca phân công thủ công của nhân viên Intern.');
             }
             $attendance = $this->pdo->prepare(
                 'SELECT COUNT(*) FROM cham_cong WHERE phan_ca_id = :assignment_id'
@@ -1491,7 +1677,10 @@ class WorkforceModel extends BaseModel
                 'Ca làm việc ngày '
                     . (new DateTimeImmutable((string) $assignmentRow['ngay_lam']))->format('d/m/Y')
                     . ' đã được quản lý hủy.',
-                'schedule_cancelled'
+                'schedule_cancelled',
+                '?action=schedule&date=' . (string) $assignmentRow['ngay_lam'] . '#schedule',
+                'schedule',
+                $assignmentId
             );
             $this->pdo->commit();
         } catch (Throwable $exception) {
@@ -1532,6 +1721,8 @@ class WorkforceModel extends BaseModel
         if ($schedule['assignment_id'] !== null) {
             $attendanceSql .= ' AND c.phan_ca_id = :assignment_id';
             $parameters['assignment_id'] = $schedule['assignment_id'];
+        } else {
+            $attendanceSql .= ' AND c.phan_ca_id IS NULL';
         }
         $attendanceSql .= ' ORDER BY
                                 CASE
@@ -1707,9 +1898,7 @@ class WorkforceModel extends BaseModel
             ) {
                 throw new InvalidArgumentException('Hồ sơ nhân viên không hoạt động trong ngày chấm công.');
             }
-            $schedule = $employee['employee_type'] === WorkSchedule::FULLTIME
-                ? WorkSchedule::fixedSchedule(WorkSchedule::FULLTIME, $date)
-                : $this->resolveWorkSchedule($employeeId, $date, true);
+            $schedule = $this->resolveWorkSchedule($employeeId, $date, true);
             if ($schedule === null) {
                 throw new InvalidArgumentException(
                     $employee['employee_type'] === WorkSchedule::FULLTIME
@@ -1727,6 +1916,8 @@ class WorkforceModel extends BaseModel
             if ($assignmentId !== null) {
                 $attendanceSql .= ' AND phan_ca_id = :assignment_id';
                 $attendanceParameters['assignment_id'] = $assignmentId;
+            } else {
+                $attendanceSql .= ' AND phan_ca_id IS NULL';
             }
             $attendanceSql .= ' ORDER BY
                                     CASE
@@ -1886,7 +2077,7 @@ class WorkforceModel extends BaseModel
         $this->pdo->beginTransaction();
         try {
             $employeeCheck = $this->pdo->prepare(
-                'SELECT id, loai_nhan_vien FROM nhan_vien
+                'SELECT id, ho_ten, loai_nhan_vien FROM nhan_vien
                  WHERE id = :id AND trang_thai = 1
                    AND (
                        ngay_nghi_viec IS NULL
@@ -1901,6 +2092,26 @@ class WorkforceModel extends BaseModel
             $employee = $employeeCheck->fetch();
             if ($employee === false) {
                 throw new InvalidArgumentException('Không thể đăng ký tăng ca sau ngày nghỉ việc.');
+            }
+
+            $overlappingRequest = $this->pdo->prepare(
+                'SELECT o.id
+                 FROM tang_ca o
+                 LEFT JOIN cham_cong c ON c.id = o.cham_cong_id
+                 LEFT JOIN phan_ca a ON a.id = c.phan_ca_id
+                 WHERE COALESCE(o.nhan_vien_id, a.nhan_vien_id, c.nhan_vien_id) = :employee_id
+                   AND o.trang_thai = \'CHO_DUYET\'
+                   AND o.gio_bat_dau < :end_at
+                   AND o.gio_ket_thuc > :start_at
+                 LIMIT 1'
+            );
+            $overlappingRequest->execute([
+                'employee_id' => $employeeId,
+                'end_at' => $endDate->format('Y-m-d H:i:s'),
+                'start_at' => $startDate->format('Y-m-d H:i:s'),
+            ]);
+            if ($overlappingRequest->fetchColumn() !== false) {
+                throw new InvalidArgumentException('Bạn đã có yêu cầu tăng ca đang chờ duyệt trùng thời gian này.');
             }
 
             $matchingAssignmentId = null;
@@ -1998,6 +2209,24 @@ class WorkforceModel extends BaseModel
                 'end_at_calc' => $endValue,
                 'reason' => trim($reason),
             ]);
+            $requestId = (int) $this->pdo->lastInsertId();
+            NotificationModel::sendToPermissionRecipients(
+                $this->pdo,
+                $employeeId,
+                'overtime.receive',
+                'Có yêu cầu tăng ca mới',
+                sprintf(
+                    '%s đã gửi yêu cầu tăng ca ngày %s, từ %s đến %s. Trạng thái: chờ duyệt. Vui lòng kiểm tra và xử lý.',
+                    (string) $employee['ho_ten'],
+                    $startDate->format('d/m/Y'),
+                    $startDate->format('H:i'),
+                    $endDate->format('H:i')
+                ),
+                'overtime_pending',
+                '?action=admin-overtime',
+                'overtime',
+                $requestId
+            );
             $this->pdo->commit();
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
@@ -2080,7 +2309,7 @@ class WorkforceModel extends BaseModel
         $this->pdo->beginTransaction();
         try {
             $employeeCheck = $this->pdo->prepare(
-                'SELECT id FROM nhan_vien
+                'SELECT id, ho_ten FROM nhan_vien
                  WHERE id = :id AND trang_thai = 1
                    AND (
                        ngay_nghi_viec IS NULL
@@ -2092,7 +2321,8 @@ class WorkforceModel extends BaseModel
                 'leave_start_date' => $startDate->format('Y-m-d'),
                 'leave_end_date' => $endDate->format('Y-m-d'),
             ]);
-            if ($employeeCheck->fetchColumn() === false) {
+            $employee = $employeeCheck->fetch();
+            if ($employee === false) {
                 throw new InvalidArgumentException('Nhân viên không tồn tại hoặc đã ngừng hoạt động.');
             }
 
@@ -2125,6 +2355,24 @@ class WorkforceModel extends BaseModel
                 'leave_type' => $leaveType,
                 'reason' => $reason,
             ]);
+            $requestId = (int) $this->pdo->lastInsertId();
+            NotificationModel::sendToPermissionRecipients(
+                $this->pdo,
+                $employeeId,
+                'leave.receive',
+                'Có yêu cầu nghỉ phép mới',
+                sprintf(
+                    '%s đã gửi đơn nghỉ phép ngày %s, từ %s đến %s. Trạng thái: chờ duyệt. Vui lòng kiểm tra và xử lý.',
+                    (string) $employee['ho_ten'],
+                    $startDate->format('d/m/Y'),
+                    $startDate->format('H:i'),
+                    $endDate->format('H:i')
+                ),
+                'leave_pending',
+                '?action=admin-leave',
+                'leave',
+                $requestId
+            );
             $this->pdo->commit();
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
@@ -2156,9 +2404,11 @@ class WorkforceModel extends BaseModel
         $this->pdo->beginTransaction();
         try {
             $requestStatement = $this->pdo->prepare(
-                'SELECT nhan_vien_id, gio_bat_dau, workflow_stage
-                 FROM lumicine_leave_requests
-                 WHERE id = :id AND trang_thai = \'CHO_DUYET\' FOR UPDATE'
+                'SELECT l.nhan_vien_id, l.gio_bat_dau, l.gio_ket_thuc, l.workflow_stage,
+                        COALESCE(e.ho_ten, \'\') AS employee_name
+                 FROM lumicine_leave_requests l
+                 LEFT JOIN nhan_vien e ON e.id = l.nhan_vien_id
+                 WHERE l.id = :id AND l.trang_thai = \'CHO_DUYET\' FOR UPDATE'
             );
             $requestStatement->execute(['id' => $requestId]);
             $request = $requestStatement->fetch();
@@ -2202,6 +2452,33 @@ class WorkforceModel extends BaseModel
                 $nextStage,
                 $actorUserId
             );
+            if ($nextStage !== 'completed') {
+                $nextPermission = [
+                    'department_confirmation' => 'leave.confirm',
+                    'executive_approval' => 'leave.approve',
+                ][$nextStage] ?? null;
+                if ($nextPermission !== null) {
+                    $startAt = new DateTimeImmutable((string) $request['gio_bat_dau']);
+                    $endAt = new DateTimeImmutable((string) $request['gio_ket_thuc']);
+                    NotificationModel::sendToPermissionRecipients(
+                        $this->pdo,
+                        (int) $request['nhan_vien_id'],
+                        $nextPermission,
+                        'Yêu cầu nghỉ phép cần được xử lý',
+                        sprintf(
+                            '%s đã gửi đơn nghỉ phép ngày %s, từ %s đến %s. Trạng thái: chờ duyệt. Vui lòng kiểm tra và xử lý.',
+                            (string) $request['employee_name'],
+                            $startAt->format('d/m/Y'),
+                            $startAt->format('H:i'),
+                            $endAt->format('H:i')
+                        ),
+                        'leave_pending',
+                        '?action=admin-leave',
+                        'leave',
+                        $requestId
+                    );
+                }
+            }
             if ($nextStage === 'completed') {
                 $approved = $action === 'approve';
                 $start = (new DateTimeImmutable((string) $request['gio_bat_dau']))->format('d/m/Y H:i');
@@ -2211,7 +2488,10 @@ class WorkforceModel extends BaseModel
                     $approved ? 'Đơn nghỉ phép đã được duyệt' : 'Đơn nghỉ phép bị từ chối',
                     'Đơn nghỉ phép bắt đầu lúc ' . $start . ' đã '
                         . ($approved ? 'được duyệt.' : 'bị từ chối.'),
-                    $approved ? 'leave_approved' : 'leave_rejected'
+                    $approved ? 'leave_approved' : 'leave_rejected',
+                    '?action=requests',
+                    'leave',
+                    $requestId
                 );
             }
             $this->pdo->commit();
@@ -2262,8 +2542,12 @@ class WorkforceModel extends BaseModel
         try {
             $requestStatement = $this->pdo->prepare(
                 'SELECT o.id, o.nhan_vien_id, o.cham_cong_id,
-                        o.gio_bat_dau, o.gio_ket_thuc, o.trang_thai, o.workflow_stage
+                        o.gio_bat_dau, o.gio_ket_thuc, o.trang_thai, o.workflow_stage,
+                        COALESCE(e.ho_ten, \'\') AS employee_name
                  FROM tang_ca o
+                 LEFT JOIN cham_cong c ON c.id = o.cham_cong_id
+                 LEFT JOIN phan_ca a ON a.id = c.phan_ca_id
+                 LEFT JOIN nhan_vien e ON e.id = COALESCE(o.nhan_vien_id, a.nhan_vien_id)
                  WHERE o.id = :id AND o.trang_thai = \'CHO_DUYET\' FOR UPDATE'
             );
             $requestStatement->execute(['id' => $requestId]);
@@ -2345,6 +2629,33 @@ class WorkforceModel extends BaseModel
                 $nextStage,
                 $actorUserId
             );
+            if ($nextStage !== 'completed') {
+                $nextPermission = [
+                    'department_confirmation' => 'overtime.confirm',
+                    'executive_approval' => 'overtime.approve',
+                ][$nextStage] ?? null;
+                if ($nextPermission !== null && $notificationEmployeeId > 0) {
+                    $startAt = new DateTimeImmutable((string) $request['gio_bat_dau']);
+                    $endAt = new DateTimeImmutable((string) $request['gio_ket_thuc']);
+                    NotificationModel::sendToPermissionRecipients(
+                        $this->pdo,
+                        $notificationEmployeeId,
+                        $nextPermission,
+                        'Yêu cầu tăng ca cần được xử lý',
+                        sprintf(
+                            '%s đã gửi yêu cầu tăng ca ngày %s, từ %s đến %s. Trạng thái: chờ duyệt. Vui lòng kiểm tra và xử lý.',
+                            (string) $request['employee_name'],
+                            $startAt->format('d/m/Y'),
+                            $startAt->format('H:i'),
+                            $endAt->format('H:i')
+                        ),
+                        'overtime_pending',
+                        '?action=admin-overtime',
+                        'overtime',
+                        $requestId
+                    );
+                }
+            }
             if ($notificationEmployeeId > 0 && $nextStage === 'completed') {
                 $approved = $action === 'approve';
                 $start = (new DateTimeImmutable((string) $request['gio_bat_dau']))->format('d/m/Y H:i');
@@ -2354,7 +2665,10 @@ class WorkforceModel extends BaseModel
                     $approved ? 'Đơn tăng ca đã được duyệt' : 'Đơn tăng ca bị từ chối',
                     'Đơn tăng ca bắt đầu lúc ' . $start . ' đã '
                         . ($approved ? 'được duyệt.' : 'bị từ chối.'),
-                    $approved ? 'overtime_approved' : 'overtime_rejected'
+                    $approved ? 'overtime_approved' : 'overtime_rejected',
+                    '?action=requests',
+                    'overtime',
+                    $requestId
                 );
             }
             $this->pdo->commit();
@@ -2748,7 +3062,6 @@ class WorkforceModel extends BaseModel
                 $fulltimeIds
             );
             $today = date('Y-m-d');
-            $isCurrentShiftFinished = date('H:i:s') >= '17:00:00';
             foreach ($fulltimeIds as $employeeId) {
                 $employee =& $employees[$employeeId];
                 $cursor = new DateTimeImmutable($periodStartValue);
@@ -2770,6 +3083,12 @@ class WorkforceModel extends BaseModel
                     if ($day === null) {
                         continue;
                     }
+                    $isCurrentShiftFinished = $workDate === $today
+                        && $this->hasShiftEnded(
+                            $workDate,
+                            $day['shift_start'],
+                            $day['shift_end']
+                        );
                     if (
                         $workDate < $today
                         || ($workDate === $today && $isCurrentShiftFinished)
@@ -3002,7 +3321,6 @@ class WorkforceModel extends BaseModel
             ? []
             : $this->approvedLeavePeriods($fromDate, $toDate, $fulltimeIds);
         $today = date('Y-m-d');
-        $currentShiftFinished = date('H:i:s') >= '17:00:00';
         foreach ($fulltimeEmployees as $employee) {
             $employeeId = (int) $employee['id'];
             $cursor = new DateTimeImmutable($fromDate);
@@ -3023,6 +3341,8 @@ class WorkforceModel extends BaseModel
                 if ($day === null) {
                     continue;
                 }
+                $currentShiftFinished = $date === $today
+                    && $this->hasShiftEnded($date, $day['shift_start'], $day['shift_end']);
                 if (!isset($daily[$date])) {
                     $daily[$date] = ['date' => $date, 'on_time' => 0, 'late' => 0, 'absent' => 0];
                 }

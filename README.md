@@ -60,6 +60,8 @@ Get-Content -Raw .\database\migrations\2026-12-01-enforce-rbac.sql |
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 Get-Content -Raw .\database\migrations\2026-12-02-align-rbac-workflows.sql |
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
+Get-Content -Raw .\database\migrations\2026-12-04-expand-notification-center.sql |
+    & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 ```
 
 Các migration thêm `lumicine_users.employee_code`, `phan_ca.dia_diem`, bảng lịch nghỉ `lumicine_holidays` và cấu hình `lumicine_settings` (mặc định ngày bắt đầu kỳ lương là 10). Migration mật khẩu đánh dấu các tài khoản nhân viên hiện có cần đổi mật khẩu một lần; chạy lại migration không đặt lại trạng thái này. Nếu MySQL không nằm ở đường dẫn trên, dùng đường dẫn `mysql.exe` tương ứng với cài đặt của bạn.
@@ -81,6 +83,21 @@ WHERE username = 'TEN_TAI_KHOAN';
 
 Tài khoản nhân viên chưa được liên kết sẽ không thể xem/chấm công cho hồ sơ của người khác; trang sẽ hướng dẫn quản trị viên bổ sung mapping.
 Sau khi cập nhật `employee_code`, đăng xuất và đăng nhập lại để phiên làm việc nhận mapping mới.
+
+## Trung tâm thông báo
+
+Thông báo được lưu theo `lumicine_users.id` trong bảng `lumicine_notifications`; không dùng `nhan_vien.id` làm ID người nhận. Migration ngày 04/12/2026 bổ sung URL nghiệp vụ, tham chiếu bản ghi và index lọc cho bảng thông báo hiện có, đồng thời cấp `notifications.self` cho các role đã khai báo. Chạy migration này sau khi đã tạo bảng thông báo và hoàn tất các migration RBAC.
+
+Chuông tải tổng số thông báo chưa đọc từ API mỗi 12 giây và lấy tối đa 5 bản tin khi mở. Trang `index.php?action=notifications` hỗ trợ lọc loại/trạng thái, tìm kiếm, phân trang, đánh dấu đã đọc và xóa. Các thao tác ghi dùng CSRF hiện có và chỉ truy vấn bản ghi thuộc tài khoản đang đăng nhập. Phân ca thủ công/tự động và thay đổi trạng thái tăng ca tạo thông báo trong luồng transaction tương ứng; lỗi ghi thông báo được ghi server log, không biến thao tác nghiệp vụ thành thất bại.
+
+Kiểm tra trên localhost sau khi chạy migration và đăng nhập bằng hai tài khoản đã liên kết quyền:
+
+1. Phân ca thủ công hoặc xác nhận lịch tự động: chỉ tài khoản nhân viên được phân ca nhận một thông báo có ngày, giờ và liên kết lịch.
+2. Tạo ca thất bại (ví dụ ca trùng hoặc nhân viên không hợp lệ): không có thông báo mới.
+3. Gửi đơn tăng ca: người có quyền `overtime.receive` trong phạm vi nhân viên nhận thông báo chờ xử lý; chuyển bước sẽ thông báo người có quyền ở bước kế tiếp.
+4. Duyệt/từ chối đến bước cuối: nhân viên gửi đơn nhận thông báo kết quả.
+5. Nhấn chuông, mở một thông báo, đánh dấu tất cả đã đọc và xóa một thông báo: badge/danh sách cập nhật; thao tác tải lại hoặc polling không phát sinh bản tin mới.
+6. Đăng nhập bằng tài khoản thứ hai: danh sách và badge chỉ phản ánh thông báo của tài khoản đó; thử gửi API ID thông báo thuộc tài khoản khác phải trả 404.
 
 ## RBAC và kiểm tra API
 

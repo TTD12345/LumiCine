@@ -223,6 +223,7 @@
                     form.reset();
                     dialog.close();
                     if (await loadRequests()) {
+                        window.dispatchEvent(new CustomEvent('lumicine:notifications-changed'));
                         showMessage('Đã gửi đơn đăng ký tăng ca để quản trị viên xem xét.');
                     } else {
                         showMessage('Đơn đã được gửi, nhưng không thể tải lại danh sách từ database.', true);
@@ -253,6 +254,7 @@
                     },
                 });
                 if (await loadRequests()) {
+                    window.dispatchEvent(new CustomEvent('lumicine:notifications-changed'));
                     showMessage('Đã cập nhật bước xử lý đơn tăng ca.');
                 } else {
                     showMessage('Đơn đã được xử lý, nhưng không thể tải lại danh sách từ database.', true);

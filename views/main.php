@@ -200,6 +200,6 @@ foreach ($shifts as $shift) {
 <script>window.employeeScheduleConfig = { initialDate: <?= json_encode($initialDate) ?>, canManage: <?= $canManageShifts ? 'true' : 'false' ?> };</script>
 <?php require PATH_VIEW . 'api-config.php'; ?>
 <script src="assets/js/employee.js" defer></script>
-<script src="assets/js/notification-badge.js" defer></script>
+<script src="assets/js/notification-badge.js?v=20261205" defer></script>
 </body>
 </html>
