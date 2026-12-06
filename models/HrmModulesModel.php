@@ -8,9 +8,9 @@ class HrmModulesModel extends BaseModel
         ?array $scopeEmployeeIds = null
     ): array
     {
-        $sql = 'SELECT c.*, e.ma_nhan_vien, e.ho_ten
+        $sql = 'SELECT c.*, e.employee_code, e.full_name
              FROM lumicine_contracts c
-             JOIN nhan_vien e ON e.id = c.employee_id
+             JOIN employees e ON e.id = c.employee_id
              WHERE (:all_employees = 1 OR c.employee_id = :employee_id)';
         $parameters = ['all_employees' => $employeeId === 0 ? 1 : 0, 'employee_id' => $employeeId];
         $sql .= $this->employeeScopeClause('e', $departmentIds, $scopeEmployeeIds, $parameters);
@@ -77,9 +77,9 @@ class HrmModulesModel extends BaseModel
         bool $lockedOnly = false
     ): array
     {
-        $sql = 'SELECT s.*, e.ma_nhan_vien, e.ho_ten
+        $sql = 'SELECT s.*, e.employee_code, e.full_name
              FROM lumicine_salary s
-             JOIN nhan_vien e ON e.id = s.employee_id
+             JOIN employees e ON e.id = s.employee_id
              WHERE (:all_employees = 1 OR s.employee_id = :employee_id)';
         $parameters = ['all_employees' => $employeeId === 0 ? 1 : 0, 'employee_id' => $employeeId];
         if ($lockedOnly) {
@@ -112,7 +112,7 @@ class HrmModulesModel extends BaseModel
                     COALESCE(SUM(s.gross_salary), 0) AS gross_salary,
                     COALESCE(SUM(s.net_salary), 0) AS net_salary
                 FROM lumicine_salary s
-                JOIN nhan_vien e ON e.id = s.employee_id
+                JOIN employees e ON e.id = s.employee_id
                 WHERE s.period_start <= :to_date
                   AND s.period_end >= :from_date
                   AND s.status IN (\'locked\', \'paid\')';
@@ -149,9 +149,9 @@ class HrmModulesModel extends BaseModel
                 'employee_id' => $employeeId,
             ];
             $employeeSql = 'SELECT e.id
-                            FROM nhan_vien e
-                            WHERE e.trang_thai = 1
-                              AND (e.ngay_nghi_viec IS NULL OR e.ngay_nghi_viec > CURDATE())
+                            FROM employees e
+                            WHERE e.status = 1
+                              AND (e.termination_date IS NULL OR e.termination_date > CURDATE())
                               AND (:all_employees = 1 OR e.id = :employee_id)'
                 . $this->employeeScopeClause('e', $departmentIds, $scopeEmployeeIds, $employeeParams);
             $employeeStatement = $this->pdo->prepare($employeeSql);
@@ -169,19 +169,19 @@ class HrmModulesModel extends BaseModel
                  LIMIT 1'
             );
             $workday = $this->pdo->prepare(
-                'SELECT COUNT(DISTINCT ngay_cong)
-                 FROM tong_hop_cong
-                 WHERE nhan_vien_id = :employee_id
-                   AND ngay_cong BETWEEN :period_start AND :period_end
-                   AND trang_thai = \'DA_CONG\''
+                'SELECT COUNT(DISTINCT work_date)
+                 FROM attendance_records
+                 WHERE employee_id = :employee_id
+                   AND work_date BETWEEN :period_start AND :period_end
+                   AND status = \'DA_HOAN_THANH\''
             );
             $overtime = $this->pdo->prepare(
-                'SELECT COALESCE(SUM(TIME_TO_SEC(TIMEDIFF(gio_ket_thuc, gio_bat_dau))/3600), 0)
-                 FROM tang_ca
-                 WHERE nhan_vien_id = :employee_id
-                   AND trang_thai = \'DA_DUYET\'
-                   AND gio_bat_dau >= :period_start
-                   AND gio_ket_thuc <= :period_end'
+                'SELECT COALESCE(SUM(TIME_TO_SEC(TIMEDIFF(end_at, start_at))/3600), 0)
+                 FROM overtime_requests
+                 WHERE employee_id = :employee_id
+                   AND status = \'DA_DUYET\'
+                   AND start_at >= :period_start
+                   AND end_at <= :period_end'
             );
 
             $insert = $this->pdo->prepare(
@@ -311,10 +311,10 @@ class HrmModulesModel extends BaseModel
 
     public function recruitmentList(?array $departmentIds = null): array
     {
-        $sql = 'SELECT r.*, d.ten_phong_ban AS department_name,
+        $sql = 'SELECT r.*, d.department_name AS department_name,
                     COUNT(c.id) AS candidate_count
              FROM lumicine_recruitment r
-             LEFT JOIN phong_ban d ON d.id = r.department_id
+             LEFT JOIN departments d ON d.id = r.department_id
              LEFT JOIN lumicine_candidates c ON c.recruitment_id = r.id
              WHERE 1=1';
         $parameters = [];
@@ -750,11 +750,11 @@ class HrmModulesModel extends BaseModel
         );
         $sql = 'SELECT
                     (SELECT COUNT(*) FROM lumicine_rewards r
-                     JOIN nhan_vien er ON er.id = r.employee_id
+                     JOIN employees er ON er.id = r.employee_id
                      WHERE (:all_employees_1 = 1 OR r.employee_id = :employee_id_1)'
             . $scopeClause1 . ') AS reward_count,
                     (SELECT COUNT(*) FROM lumicine_disciplinary_records d
-                     JOIN nhan_vien ed ON ed.id = d.employee_id
+                     JOIN employees ed ON ed.id = d.employee_id
                      WHERE (:all_employees_2 = 1 OR d.employee_id = :employee_id_2)'
             . $scopeClause2 . ') AS disciplinary_count';
         $statement = $this->pdo->prepare($sql);
@@ -830,7 +830,7 @@ class HrmModulesModel extends BaseModel
         }
         $conditions = [];
         if (is_array($departmentIds) && $departmentIds !== []) {
-            $conditions[] = $alias . '.ma_phong_ban IN ('
+            $conditions[] = $alias . '.department_id IN ('
                 . $this->placeholders($prefix . '_department', $departmentIds, $parameters) . ')';
         }
         if (is_array($scopeEmployeeIds) && $scopeEmployeeIds !== []) {

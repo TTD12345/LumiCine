@@ -281,6 +281,21 @@ class ApiController
                 if ($position !== $currentPosition) {
                     $this->requirePermission((int) $user['id'], 'positions.manage');
                 }
+                $managerEmployeeId = $payload['managerEmployeeId'] ?? null;
+                if ($managerEmployeeId !== null && $managerEmployeeId !== '') {
+                    $managerEmployeeId = filter_var($managerEmployeeId, FILTER_VALIDATE_INT);
+                    if ($managerEmployeeId === false || $managerEmployeeId < 1) {
+                        throw new InvalidArgumentException('Quản lý trực tiếp không hợp lệ.');
+                    }
+                    $this->requireEmployeeAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'employees.manage',
+                        'manage',
+                        (int) $managerEmployeeId
+                    );
+                }
 
                 $this->respond(['id' => $workforce->saveEmployee($payload)], 201);
             }
@@ -1035,8 +1050,8 @@ class ApiController
                 ]];
                 foreach ($rows as $row) {
                     $csvRows[] = [
-                        $row['ma_nhan_vien'],
-                        $row['ho_ten'],
+                        $row['employee_code'],
+                        $row['full_name'],
                         $row['period_start'],
                         $row['period_end'],
                         $row['base_salary'],

@@ -15,6 +15,7 @@
     const employeeProfileDetails = document.getElementById('employee-profile-details');
     const departmentDialogFeedback = document.getElementById('department-dialog-feedback');
     const departmentSelect = document.getElementById('employee-department');
+    const managerSelect = document.getElementById('employee-manager');
     const employeeTypeSelect = document.getElementById('employee-type');
     const hasPermission = (code) => Array.isArray(window.lumiCinePermissions)
         && window.lumiCinePermissions.includes(code);
@@ -61,6 +62,7 @@
             profileField('name').textContent = profileValue(profile.name);
             profileField('birth-date').textContent = formatProfileDate(profile.birth_date);
             profileField('department').textContent = profileValue(profile.department);
+            profileField('manager').textContent = profileValue(profile.manager_name);
             profileField('position').textContent = profileValue(profile.position);
             profileField('type').textContent = row.dataset.employeeType === 'INTERN' ? 'Intern' : 'Fulltime';
             profileField('hire-date').textContent = formatProfileDate(profile.hire_date);
@@ -95,6 +97,9 @@
             row.dataset.position = employee.position;
             row.dataset.employeeType = employee.employee_type;
             row.dataset.departmentId = employee.department_id === null ? '' : String(employee.department_id);
+            row.dataset.managerEmployeeId = employee.manager_employee_id
+                ? String(employee.manager_employee_id)
+                : '';
             row.dataset.terminationDate = employee.termination_date || '';
             row.dataset.active = active ? '1' : '0';
             const codeCell = document.createElement('td');
@@ -206,6 +211,22 @@
         employeeTypeSelect.value = row ? row.dataset.employeeType : 'FULLTIME';
         document.getElementById('employee-termination-date').value = row ? row.dataset.terminationDate : '';
         departmentSelect.value = row ? row.dataset.departmentId : '';
+        managerSelect.replaceChildren(new Option('Không có quản lý trực tiếp', ''));
+        const visibleEmployees = [...employeeTable.querySelectorAll('tbody tr[data-employee-row]')];
+        visibleEmployees.forEach((employeeRow) => {
+            if (employeeRow.dataset.id !== (row ? row.dataset.id : '')
+                && employeeRow.dataset.active === '1') {
+                managerSelect.add(new Option(
+                    `${employeeRow.dataset.code} — ${employeeRow.dataset.name}`,
+                    employeeRow.dataset.id
+                ));
+            }
+        });
+        const currentManagerId = row ? row.dataset.managerEmployeeId : '';
+        if (currentManagerId && ![...managerSelect.options].some((option) => option.value === currentManagerId)) {
+            managerSelect.add(new Option('Quản lý hiện tại', currentManagerId));
+        }
+        managerSelect.value = currentManagerId;
         employeeDialog.showModal();
     };
 
@@ -310,6 +331,7 @@
                     position: document.getElementById('employee-position').value,
                     employeeType: employeeTypeSelect.value,
                     departmentId: departmentSelect.value || null,
+                    managerEmployeeId: managerSelect.value || null,
                     terminationDate: document.getElementById('employee-termination-date').value || null,
                 },
             });

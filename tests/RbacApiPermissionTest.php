@@ -231,8 +231,8 @@ class HrmModulesModel
         [
             'employee_id' => 42,
             'department_id' => 5,
-            'ma_nhan_vien' => 'E042',
-            'ho_ten' => 'Employee 42',
+            'employee_code' => 'E042',
+            'full_name' => 'Employee 42',
             'period_start' => '2026-01-01',
             'period_end' => '2026-01-31',
             'base_salary' => 1000,
@@ -243,8 +243,8 @@ class HrmModulesModel
         [
             'employee_id' => 50,
             'department_id' => 5,
-            'ma_nhan_vien' => 'E050',
-            'ho_ten' => 'Employee 50',
+            'employee_code' => 'E050',
+            'full_name' => 'Employee 50',
             'period_start' => '2026-01-01',
             'period_end' => '2026-01-31',
             'base_salary' => 1200,
@@ -255,8 +255,8 @@ class HrmModulesModel
         [
             'employee_id' => 99,
             'department_id' => 8,
-            'ma_nhan_vien' => 'E099',
-            'ho_ten' => 'Out of scope',
+            'employee_code' => 'E099',
+            'full_name' => 'Out of scope',
             'period_start' => '2026-01-01',
             'period_end' => '2026-01-31',
             'base_salary' => 9000,

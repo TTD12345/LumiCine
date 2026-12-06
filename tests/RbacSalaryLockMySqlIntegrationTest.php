@@ -357,6 +357,7 @@ $schemaFiles = [
     __DIR__ . '/../database/schema.sql',
     __DIR__ . '/../database/migrations/2026-12-01-add-rbac-and-hrm-modules.sql',
     __DIR__ . '/../database/migrations/2026-12-01-enforce-rbac.sql',
+    __DIR__ . '/../database/migrations/2026-12-06-refactor-hr-attendance-workflows.sql',
 ];
 foreach ($schemaFiles as $schemaFile) {
     $sql = file_get_contents($schemaFile);
@@ -368,11 +369,11 @@ foreach ($schemaFiles as $schemaFile) {
 }
 
 $pdo->exec(
-    "INSERT INTO phong_ban (id, ten_phong_ban) VALUES
+    "INSERT INTO departments (id, department_name) VALUES
         (10, 'Test Department A'), (20, 'Test Department B')"
 );
 $employeeInsert = $pdo->prepare(
-    'INSERT INTO nhan_vien (id, ma_nhan_vien, ho_ten, ma_phong_ban, trang_thai)
+    'INSERT INTO employees (id, employee_code, full_name, department_id, status)
      VALUES (:id, :code, :name, :department_id, 1)'
 );
 foreach ([

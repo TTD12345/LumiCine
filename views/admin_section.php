@@ -321,7 +321,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                     <form id="schedule-form">
                         <header><div><span>THÔNG TIN CA</span><h2 id="schedule-dialog-title">Tạo ca làm việc</h2></div><button type="button" id="schedule-dialog-close" aria-label="Đóng"><i class="bi bi-x-lg"></i></button></header>
                         <div class="schedule-dialog-grid">
-                            <label class="full">Nhân viên<select name="employeeId" required><option value="">Chọn nhân viên</option><?php foreach ($scheduleEmployees as $employee): ?><option value="<?= (int) $employee['id'] ?>"><?= $escape($employee['name']) ?> - <?= $escape($employee['code']) ?> (<?= $employee['employee_type'] === 'FULLTIME' ? 'Fulltime' : 'Intern' ?>)</option><?php endforeach; ?></select></label>
+                            <label class="full">Nhân viên<select name="employeeId" required><option value="">Chọn nhân viên</option><?php foreach ($scheduleEmployees as $employee): ?><?php if ($employee['employee_type'] === WorkSchedule::INTERN): ?><option value="<?= (int) $employee['id'] ?>"><?= $escape($employee['name']) ?> - <?= $escape($employee['code']) ?> (Intern)</option><?php endif; ?><?php endforeach; ?></select></label>
                             <label class="full">Loại ca làm việc
                                 <select name="shiftId" required>
                                     <option value="">Chọn ca làm việc</option>
@@ -457,7 +457,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                     <?php else: ?>
                                         <?php foreach ($managedEmployees as $employee): ?>
                                             <?php $active = (int) $employee['active'] === 1; ?>
-                                            <tr data-employee-row data-id="<?= (int) $employee['id'] ?>" data-code="<?= $escape($employee['code']) ?>" data-name="<?= $escape($employee['name']) ?>" data-position="<?= $escape($employee['position']) ?>" data-employee-type="<?= $escape($employee['employee_type']) ?>" data-department-id="<?= $employee['department_id'] === null ? '' : (int) $employee['department_id'] ?>" data-termination-date="<?= $escape($employee['termination_date'] ?? '') ?>" data-active="<?= $active ? '1' : '0' ?>">
+                                            <tr data-employee-row data-id="<?= (int) $employee['id'] ?>" data-code="<?= $escape($employee['code']) ?>" data-name="<?= $escape($employee['name']) ?>" data-position="<?= $escape($employee['position']) ?>" data-employee-type="<?= $escape($employee['employee_type']) ?>" data-department-id="<?= $employee['department_id'] === null ? '' : (int) $employee['department_id'] ?>" data-manager-employee-id="<?= $employee['manager_employee_id'] === null ? '' : (int) $employee['manager_employee_id'] ?>" data-termination-date="<?= $escape($employee['termination_date'] ?? '') ?>" data-active="<?= $active ? '1' : '0' ?>">
                                                 <td><button class="employee-id-link" type="button" data-view-employee-profile aria-label="Xem hồ sơ nhân viên <?= $escape($employee['code']) ?> — <?= $escape($employee['name']) ?>"><?= $escape($employee['code']) ?></button></td>
                                                 <td><?= $escape($employee['name']) ?></td>
                                                 <td><?= $escape($employee['department'] !== '' ? $employee['department'] : 'Chưa phân công') ?></td>
@@ -650,6 +650,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                 <label class="dialog-field">Mã nhân viên<input id="employee-code" type="text" maxlength="32" autocomplete="off" required></label>
                 <label class="dialog-field">Họ và tên<input id="employee-name" type="text" maxlength="100" required></label>
                 <label class="dialog-field">Phòng ban<select id="employee-department"><option value="">Chưa phân công</option><?php foreach ($departments as $department): ?><option value="<?= (int) $department['id'] ?>"><?= $escape($department['name']) ?></option><?php endforeach; ?></select></label>
+                <label class="dialog-field">Quản lý trực tiếp<select id="employee-manager"><option value="">Không có quản lý trực tiếp</option></select></label>
                 <label class="dialog-field">Chức vụ<input id="employee-position" type="text" maxlength="100" <?= in_array('positions.manage', $permissionCodes, true) ? '' : 'readonly' ?>></label>
                 <label class="dialog-field">Loại nhân viên<select id="employee-type" required><option value="FULLTIME">Fulltime</option><option value="INTERN">Intern</option></select></label>
                 <label class="dialog-field">Ngày nghỉ việc<input id="employee-termination-date" type="date"></label>
@@ -670,6 +671,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                 <div><dt>Họ và tên</dt><dd id="employee-profile-name"></dd></div>
                 <div><dt>Ngày sinh</dt><dd id="employee-profile-birth-date"></dd></div>
                 <div><dt>Phòng ban</dt><dd id="employee-profile-department"></dd></div>
+                <div><dt>Quản lý trực tiếp</dt><dd id="employee-profile-manager"></dd></div>
                 <div><dt>Chức vụ</dt><dd id="employee-profile-position"></dd></div>
                 <div><dt>Loại nhân viên</dt><dd id="employee-profile-type"></dd></div>
                 <div><dt>Ngày vào làm</dt><dd id="employee-profile-hire-date"></dd></div>

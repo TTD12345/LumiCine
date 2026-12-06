@@ -199,7 +199,7 @@ class AuthorizationModel extends BaseModel
     public function assignmentEmployeeId(int $assignmentId): ?int
     {
         return $this->entityEmployeeId(
-            'SELECT nhan_vien_id FROM phan_ca WHERE id = :id LIMIT 1',
+            'SELECT employee_id FROM shift_assignments WHERE id = :id LIMIT 1',
             $assignmentId
         );
     }
@@ -207,7 +207,7 @@ class AuthorizationModel extends BaseModel
     public function leaveEmployeeId(int $requestId): ?int
     {
         return $this->entityEmployeeId(
-            'SELECT nhan_vien_id FROM lumicine_leave_requests WHERE id = :id LIMIT 1',
+            'SELECT employee_id FROM lumicine_leave_requests WHERE id = :id LIMIT 1',
             $requestId
         );
     }
@@ -215,10 +215,10 @@ class AuthorizationModel extends BaseModel
     public function overtimeEmployeeId(int $requestId): ?int
     {
         $statement = $this->pdo->prepare(
-            'SELECT COALESCE(o.nhan_vien_id, a.nhan_vien_id)
-             FROM tang_ca o
-             LEFT JOIN cham_cong c ON c.id = o.cham_cong_id
-             LEFT JOIN phan_ca a ON a.id = c.phan_ca_id
+            'SELECT COALESCE(o.employee_id, a.employee_id)
+             FROM overtime_requests o
+             LEFT JOIN attendance_records c ON c.id = o.attendance_record_id
+             LEFT JOIN shift_assignments a ON a.id = c.shift_assignment_id
              WHERE o.id = :id
              LIMIT 1'
         );
@@ -288,9 +288,29 @@ class AuthorizationModel extends BaseModel
     {
         $statement = $this->pdo->prepare(
             'SELECT employee_id FROM lumicine_management_scopes
-             WHERE user_id = :user_id AND scope_type = \'employee\' AND employee_id IS NOT NULL'
+             WHERE user_id = :scope_user_id
+               AND scope_type = \'employee\'
+               AND employee_id IS NOT NULL
+             UNION
+             SELECT report.id AS employee_id
+             FROM lumicine_users u
+             INNER JOIN employees manager
+                 ON manager.id = COALESCE(
+                     u.employee_id,
+                     (
+                         SELECT legacy.id
+                         FROM employees legacy
+                         WHERE BINARY legacy.employee_code = BINARY u.employee_code
+                         LIMIT 1
+                     )
+                 )
+             INNER JOIN employees report ON report.manager_employee_id = manager.id
+             WHERE u.id = :manager_user_id AND u.is_active = 1'
         );
-        $statement->execute(['user_id' => $userId]);
+        $statement->execute([
+            'scope_user_id' => $userId,
+            'manager_user_id' => $userId,
+        ]);
 
         return array_map(static fn (array $row): int => (int) $row['employee_id'], $statement->fetchAll());
     }
@@ -384,7 +404,7 @@ class AuthorizationModel extends BaseModel
 
     private function departmentIdForEmployee(int $employeeId): ?int
     {
-        $statement = $this->pdo->prepare('SELECT ma_phong_ban FROM nhan_vien WHERE id = :id LIMIT 1');
+        $statement = $this->pdo->prepare('SELECT department_id FROM employees WHERE id = :id LIMIT 1');
         $statement->execute(['id' => $employeeId]);
         $departmentId = $statement->fetchColumn();
 
