@@ -3,7 +3,15 @@
 $baseMigration = file_get_contents(__DIR__ . '/../database/migrations/2026-12-01-enforce-rbac.sql');
 $workflowMigration = file_get_contents(__DIR__ . '/../database/migrations/2026-12-02-align-rbac-workflows.sql');
 $personalAreaMigration = file_get_contents(__DIR__ . '/../database/migrations/2026-12-02-separate-personal-and-management-areas.sql');
-if (!is_string($baseMigration) || !is_string($workflowMigration) || !is_string($personalAreaMigration)) {
+$accountantEmployeeViewMigration = file_get_contents(
+    __DIR__ . '/../database/migrations/2026-12-06-grant-accountant-employee-view.sql'
+);
+if (
+    !is_string($baseMigration)
+    || !is_string($workflowMigration)
+    || !is_string($personalAreaMigration)
+    || !is_string($accountantEmployeeViewMigration)
+) {
     throw new RuntimeException('Could not read the RBAC migrations.');
 }
 
@@ -26,6 +34,12 @@ $extractRolePermissions = static function (string $migration): array {
 $actual = $extractRolePermissions($baseMigration);
 foreach ($extractRolePermissions($workflowMigration) as $role => $permissions) {
     $actual[$role] = $permissions;
+}
+if (
+    strpos($accountantEmployeeViewMigration, "p.code = 'employees.view'") !== false
+    && strpos($accountantEmployeeViewMigration, "r.code = 'accountant'") !== false
+) {
+    $actual['accountant'][] = 'employees.view';
 }
 $personalPermissionInsert = substr(
     $personalAreaMigration,
@@ -54,7 +68,7 @@ $expected = [
         'attendance.self', 'attendance.self.view', 'timesheet.self.view',
         'leave.submit', 'leave.self.view', 'overtime.submit', 'overtime.self.view',
         'profile.self.view',
-        'attendance.view', 'timesheet.view', 'salary.view', 'salary.manage', 'salary.export',
+        'employees.view', 'attendance.view', 'timesheet.view', 'salary.view', 'salary.manage', 'salary.export',
         'reports.view', 'reports.payroll.view',
     ],
     'hr' => [

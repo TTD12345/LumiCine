@@ -19,6 +19,7 @@ class AuthorizationModel
             'profile.self.view',
         ],
         'accountant' => [
+            'employees.view',
             'salary.view', 'salary.manage', 'salary.export',
             'reports.view', 'reports.payroll.view',
         ],
@@ -374,6 +375,8 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         : ($argv[2] ?? '');
     $users = [
         'hr-allowed' => ['id' => 1, 'role' => 'hr'],
+        'accountant-employees-view' => ['id' => 29, 'role' => 'accountant'],
+        'accountant-employees-edit-denied' => ['id' => 31, 'role' => 'accountant'],
         'employee-denied' => ['id' => 2, 'role' => 'employee', 'employee_id' => 9],
         'hr-user-deny' => ['id' => 3, 'role' => 'hr'],
         'employee-grant' => ['id' => 4, 'role' => 'employee', 'employee_id' => 9],
@@ -451,6 +454,8 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
 
     $queries = [
         'hr-allowed' => ['resource' => 'employees'],
+        'accountant-employees-view' => ['resource' => 'employees'],
+        'accountant-employees-edit-denied' => ['resource' => 'employees'],
         'employee-denied' => ['resource' => 'employees'],
         'hr-user-deny' => ['resource' => 'employees'],
         'employee-grant' => ['resource' => 'employees'],
@@ -524,6 +529,7 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         'recruitment-chairman-approve-denied' => 'reviewed',
     ][$scenario] ?? null;
     $_SERVER['REQUEST_METHOD'] = [
+        'accountant-employees-edit-denied' => 'POST',
         'recruitment-post-denied' => 'POST',
         'recruitment-put-denied' => 'PUT',
         'recruitment-delete-denied' => 'DELETE',
@@ -641,7 +647,7 @@ function runRbacApiScenario(
     }
 }
 
-function runSalaryLockApiScenario(
+function runApiPostScenario(
     string $scenario,
     array $payload,
     int $expectedStatus,
@@ -738,6 +744,12 @@ function runSalaryLockApiScenario(
 }
 
 runRbacApiScenario('hr-allowed', 200, '"id":99');
+runRbacApiScenario('accountant-employees-view', 200, '"id":99');
+runApiPostScenario(
+    'accountant-employees-edit-denied',
+    ['operation' => 'status', 'id' => 1, 'active' => true],
+    403
+);
 runRbacApiScenario('employee-denied', 403);
 runRbacApiScenario('hr-user-deny', 403);
 runRbacApiScenario('employee-grant', 200, '"id":42', '"id":50');
@@ -755,15 +767,15 @@ runRbacApiScenario('salary-accountant', 200, '"employee_id":99');
 runRbacApiScenario('salary-denied', 403);
 runRbacApiScenario('salary-self', 200, '"employee_id":42', '"employee_id":50');
 runRbacApiScenario('salary-scope-denied', 403);
-runSalaryLockApiScenario(
+runApiPostScenario(
     'salary-lock-self',
     ['operation' => 'lock', 'salaryId' => 501],
     403,
     'Bạn không thể duyệt hoặc khóa phiếu lương của chính mình.'
 );
-runSalaryLockApiScenario('salary-lock-other', ['operation' => 'lock', 'salaryId' => 502], 200, '"success":true');
-runSalaryLockApiScenario('salary-lock-unauthorized', ['operation' => 'lock', 'salaryId' => 502], 403);
-runSalaryLockApiScenario('salary-lock-out-of-scope', ['operation' => 'lock', 'salaryId' => 503], 403);
+runApiPostScenario('salary-lock-other', ['operation' => 'lock', 'salaryId' => 502], 200, '"success":true');
+runApiPostScenario('salary-lock-unauthorized', ['operation' => 'lock', 'salaryId' => 502], 403);
+runApiPostScenario('salary-lock-out-of-scope', ['operation' => 'lock', 'salaryId' => 503], 403);
 runRbacApiScenario('salary-export-scoped', 200, 'E050', 'E099');
 runRbacApiScenario('payroll-report-accountant', 200, '"gross_salary":11400');
 runRbacApiScenario('payroll-report-view-only', 403);
@@ -778,84 +790,84 @@ runRbacApiScenario('candidate-put-denied', 403);
 runRbacApiScenario('candidate-delete-denied', 403);
 runRbacApiScenario('candidate-in-scope', 403);
 runRbacApiScenario('candidate-out-of-scope', 403);
-runSalaryLockApiScenario(
+runApiPostScenario(
     'leave-hr-receive',
     ['operation' => 'workflow', 'id' => 700, 'action' => 'receive'],
     200,
     '"success":true'
 );
-runSalaryLockApiScenario(
+runApiPostScenario(
     'leave-hr-approve-denied',
     ['operation' => 'workflow', 'id' => 700, 'action' => 'approve'],
     403
 );
-runSalaryLockApiScenario(
+runApiPostScenario(
     'leave-head-confirm',
     ['operation' => 'workflow', 'id' => 700, 'action' => 'confirm'],
     200,
     '"success":true'
 );
-runSalaryLockApiScenario(
+runApiPostScenario(
     'leave-head-out-of-scope',
     ['operation' => 'workflow', 'id' => 701, 'action' => 'confirm'],
     403
 );
-runSalaryLockApiScenario(
+runApiPostScenario(
     'leave-head-self',
     ['operation' => 'workflow', 'id' => 702, 'action' => 'confirm'],
     403
 );
-runSalaryLockApiScenario(
+runApiPostScenario(
     'leave-hr-denied',
     ['operation' => 'workflow', 'id' => 700, 'action' => 'receive'],
     403
 );
-runSalaryLockApiScenario(
+runApiPostScenario(
     'overtime-hr-receive',
     ['operation' => 'workflow', 'id' => 800, 'action' => 'receive'],
     200,
     '"success":true'
 );
-runSalaryLockApiScenario(
+runApiPostScenario(
     'overtime-head-confirm',
     ['operation' => 'workflow', 'id' => 800, 'action' => 'confirm'],
     200,
     '"success":true'
 );
-runSalaryLockApiScenario(
+runApiPostScenario(
     'overtime-head-self',
     ['operation' => 'workflow', 'id' => 802, 'action' => 'confirm'],
     403
 );
-runSalaryLockApiScenario(
+runApiPostScenario(
     'recruitment-deputy-review',
     ['operation' => 'workflow', 'id' => 1, 'decision' => 'review'],
     200,
     '"status":"reviewed"'
 );
-runSalaryLockApiScenario(
+runApiPostScenario(
     'recruitment-deputy-out-of-scope',
     ['operation' => 'workflow', 'id' => 2, 'decision' => 'review'],
     403
 );
-runSalaryLockApiScenario(
+runApiPostScenario(
     'recruitment-director-approve',
     ['operation' => 'workflow', 'id' => 1, 'decision' => 'approve'],
     200,
     '"status":"open"'
 );
-runSalaryLockApiScenario(
+runApiPostScenario(
     'recruitment-chairman-approve-denied',
     ['operation' => 'workflow', 'id' => 1, 'decision' => 'approve'],
     403
 );
-runSalaryLockApiScenario(
+runApiPostScenario(
     'recruitment-head-propose',
     ['operation' => 'propose', 'departmentId' => 5, 'positionName' => 'Cashier', 'quantity' => 1, 'status' => 'open'],
     201,
     '"status":"proposed"'
 );
-runSalaryLockApiScenario(
+runApiPostScenario(
     'recruitment-head-propose-out-of-scope',
     ['operation' => 'propose', 'departmentId' => 8, 'positionName' => 'Cashier', 'quantity' => 1],
     403

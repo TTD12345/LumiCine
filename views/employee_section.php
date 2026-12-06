@@ -100,7 +100,7 @@ $attendanceSummary = !$hasPermission('attendance.self.view')
         <a class="employee-brand" href="?action=dashboard"><span class="brand-icon"><i class="bi bi-buildings-fill"></i></span><span class="brand-title">LumiCine</span></a>
         <p class="nav-caption">TỔNG QUAN</p>
         <nav class="employee-nav">
-            <a class="employee-nav-link <?= $section === 'dashboard' ? 'active' : '' ?>" href="?action=dashboard"><i class="bi bi-grid-1x2"></i><span>Trang Nhân viên</span></a>
+            <a class="employee-nav-link <?= $section === 'dashboard' ? 'active' : '' ?>" href="?action=dashboard"><i class="bi bi-grid-1x2"></i><span>Tổng quan</span></a>
             <?php if ($hasPermission('attendance.self.view')): ?><a class="employee-nav-link <?= $section === 'attendance' ? 'active' : '' ?>" href="?action=attendance"><i class="bi bi-fingerprint"></i><span>Chấm công</span></a><?php endif; ?>
             <?php if ($hasPermission('timesheet.self.view')): ?><a class="employee-nav-link <?= $isTimesheet ? 'active' : '' ?>" href="?action=timesheet"><i class="bi bi-calendar2-week"></i><span>Bảng công</span></a><?php endif; ?>
             <?php if ($hasPermission('leave.self.view') || $hasPermission('leave.submit')): ?><a class="employee-nav-link <?= $isLeave ? 'active' : '' ?>" href="?action=leave"><i class="bi bi-calendar2-minus"></i><span>Xin nghỉ phép</span></a><?php endif; ?>
