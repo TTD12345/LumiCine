@@ -309,6 +309,7 @@ class HomeController
             ? $workforce->listManagedEmployees($scopeDepartmentIds, $scopeEmployeeIds)
             : [];
         $departments = $section === 'employees'
+            && in_array('departments.view', $permissionCodes, true)
             ? $workforce->listDepartments($scopeDepartmentIds)
             : [];
         $reportDepartments = $section === 'reports'

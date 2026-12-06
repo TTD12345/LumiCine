@@ -444,7 +444,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                 <?php elseif ($section === 'employees'): ?>
                     <section class="data-card" aria-labelledby="workforce-employees-title">
                         <div class="table-card-header workforce-card-header">
-                            <div><h2 id="workforce-employees-title">Danh sách nhân viên</h2><p>Thêm, cập nhật hồ sơ hoặc tạm ngừng nhân viên. Hồ sơ ngừng hoạt động vẫn được giữ để bảo toàn lịch sử.</p></div>
+                            <div><h2 id="workforce-employees-title">Danh sách nhân viên</h2><p><?= $canManageEmployees ? 'Thêm, cập nhật hồ sơ hoặc tạm ngừng nhân viên. Hồ sơ ngừng hoạt động vẫn được giữ để bảo toàn lịch sử.' : 'Tra cứu hồ sơ nhân viên trong phạm vi được cấp quyền.' ?></p></div>
                             <button class="button button-primary" type="button" id="add-workforce-employee" <?= $canManageEmployees ? '' : 'hidden' ?>><i class="bi bi-person-plus"></i> Thêm nhân viên</button>
                         </div>
                         <p class="mapping-feedback" id="employee-management-feedback" role="status" aria-live="polite"></p>
@@ -476,6 +476,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                             </table>
                         </div>
                     </section>
+                    <?php if ($hasPermission('departments.view')): ?>
                     <section class="data-card" aria-labelledby="workforce-departments-title">
                         <div class="table-card-header workforce-card-header">
                             <div><h2 id="workforce-departments-title">Danh sách phòng ban</h2><p>Quản lý các phòng ban và nhân viên đang được gán.</p></div>
@@ -501,6 +502,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                             </table>
                         </div>
                     </section>
+                    <?php endif; ?>
                 <?php elseif ($section === 'attendance'): ?>
                     <section class="data-card admin-attendance-report" aria-labelledby="admin-attendance-title">
                         <div class="table-card-header attendance-report-header">
