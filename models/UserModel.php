@@ -20,13 +20,13 @@ class UserModel extends BaseModel
         return $this->pdo->query(
             'SELECT u.id, u.username, u.display_name, u.employee_code,
                     COALESCE(direct.id, legacy.id) AS employee_id,
-                    COALESCE(direct.ma_nhan_vien, legacy.ma_nhan_vien, u.employee_code) AS code,
-                    COALESCE(direct.ho_ten, legacy.ho_ten, u.display_name) AS employee_name
+                    COALESCE(direct.employee_code, legacy.employee_code, u.employee_code) AS code,
+                    COALESCE(direct.full_name, legacy.full_name, u.display_name) AS employee_name
              FROM lumicine_users u
-             LEFT JOIN nhan_vien direct ON direct.id = u.employee_id
-             LEFT JOIN nhan_vien legacy
+             LEFT JOIN employees direct ON direct.id = u.employee_id
+             LEFT JOIN employees legacy
                     ON direct.id IS NULL
-                   AND BINARY legacy.ma_nhan_vien = BINARY u.employee_code
+                   AND BINARY legacy.employee_code = BINARY u.employee_code
              WHERE u.role = \'employee\'
              ORDER BY employee_name, u.username'
         )->fetchAll();
@@ -35,17 +35,17 @@ class UserModel extends BaseModel
     public function listEmployeesWithoutAccounts(): array
     {
         return $this->pdo->query(
-            'SELECT e.id, e.ma_nhan_vien AS code, e.ho_ten AS name
-             FROM nhan_vien e
-             WHERE e.trang_thai = 1
-               AND (e.ngay_nghi_viec IS NULL OR e.ngay_nghi_viec > CURDATE())
+            'SELECT e.id, e.employee_code AS code, e.full_name AS name
+             FROM employees e
+             WHERE e.status = 1
+               AND (e.termination_date IS NULL OR e.termination_date > CURDATE())
                AND NOT EXISTS (
                    SELECT 1
                    FROM lumicine_users u
                    WHERE u.employee_id = e.id
-                      OR BINARY u.employee_code = BINARY e.ma_nhan_vien
+                      OR BINARY u.employee_code = BINARY e.employee_code
                )
-             ORDER BY e.ho_ten'
+             ORDER BY e.full_name'
         )->fetchAll();
     }
 
@@ -113,11 +113,11 @@ class UserModel extends BaseModel
             }
 
             $employeeStatement = $this->pdo->prepare(
-                'SELECT e.id, e.ma_nhan_vien, e.ho_ten
-                 FROM nhan_vien e
+                'SELECT e.id, e.employee_code, e.full_name
+                 FROM employees e
                  WHERE e.id = :id
-                   AND e.trang_thai = 1
-                   AND (e.ngay_nghi_viec IS NULL OR e.ngay_nghi_viec > CURDATE())
+                   AND e.status = 1
+                   AND (e.termination_date IS NULL OR e.termination_date > CURDATE())
                  LIMIT 1'
             );
             $employeeStatement->execute(['id' => $employeeId]);
@@ -134,7 +134,7 @@ class UserModel extends BaseModel
             );
             $accountCheck->execute([
                 'employee_id' => $employeeId,
-                'employee_code' => $employee['ma_nhan_vien'],
+                'employee_code' => $employee['employee_code'],
             ]);
             if ($accountCheck->fetchColumn() !== false) {
                 throw new InvalidArgumentException('Nhân viên này đã có tài khoản đăng nhập.');
@@ -148,8 +148,8 @@ class UserModel extends BaseModel
             );
             $statement->execute([
                 'username' => $username,
-                'display_name' => $employee['ho_ten'],
-                'employee_code' => $employee['ma_nhan_vien'],
+                'display_name' => $employee['full_name'],
+                'employee_code' => $employee['employee_code'],
                 'employee_id' => $employeeId,
                 'password_hash' => password_hash($password, PASSWORD_DEFAULT),
             ]);

@@ -30,4 +30,25 @@ final class WorkSchedule
             'shift_end' => '17:00:00',
         ];
     }
+
+    public static function overlapsAdministrativeHours(
+        DateTimeImmutable $start,
+        DateTimeImmutable $end,
+        string $employeeType
+    ): bool {
+        $workStartHour = $employeeType === self::FULLTIME ? 9 : 8;
+        $date = $start->setTime(0, 0);
+        $lastDate = $end->setTime(0, 0);
+
+        while ($date <= $lastDate) {
+            $workStart = $date->setTime($workStartHour, 0);
+            $workEnd = $date->setTime(17, 0);
+            if ($start < $workEnd && $end > $workStart) {
+                return true;
+            }
+            $date = $date->modify('+1 day');
+        }
+
+        return false;
+    }
 }

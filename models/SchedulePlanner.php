@@ -96,37 +96,37 @@ class SchedulePlanner extends BaseModel
     public function configuration(): array
     {
         $shiftTypes = $this->pdo->query(
-            'SELECT id, ten_ca AS name, gio_bat_dau AS start, gio_ket_thuc AS end,
-                    gio_nghi_bat_dau AS break_start, gio_nghi_ket_thuc AS break_end,
-                    trang_thai AS active
-             FROM ca_lam_viec ORDER BY gio_bat_dau, id'
+            'SELECT id, shift_name AS name, start_at AS start, end_at AS end,
+                    break_start_at AS break_start, break_end_at AS break_end,
+                    status AS active
+             FROM shifts ORDER BY start_at, id'
         )->fetchAll();
         $departments = $this->pdo->query(
-            'SELECT id, ten_phong_ban AS name
-             FROM phong_ban WHERE trang_thai = 1 ORDER BY ten_phong_ban'
+            'SELECT id, department_name AS name
+             FROM departments WHERE status = 1 ORDER BY department_name'
         )->fetchAll();
         $positions = $this->pdo->query(
-            'SELECT DISTINCT chuc_vu FROM nhan_vien
-             WHERE chuc_vu IS NOT NULL AND TRIM(chuc_vu) <> \'\'
-             ORDER BY chuc_vu'
+            'SELECT DISTINCT position_title FROM employees
+             WHERE position_title IS NOT NULL AND TRIM(position_title) <> \'\'
+             ORDER BY position_title'
         )->fetchAll(PDO::FETCH_COLUMN);
         $rules = $this->pdo->query(
-            'SELECT r.id, r.ca_lam_viec_id AS shift_id, r.phong_ban_id AS department_id,
-                    r.min_staff, r.max_staff, r.trang_thai AS active,
-                    s.ten_ca AS shift_name, s.gio_bat_dau AS start, s.gio_ket_thuc AS end,
-                    d.ten_phong_ban AS department
+            'SELECT r.id, r.shift_id AS shift_id, r.department_id AS department_id,
+                    r.min_staff, r.max_staff, r.status AS active,
+                    s.shift_name AS shift_name, s.start_at AS start, s.end_at AS end,
+                    d.department_name AS department
              FROM lumicine_schedule_requirements r
-             INNER JOIN ca_lam_viec s ON s.id = r.ca_lam_viec_id
-             INNER JOIN phong_ban d ON d.id = r.phong_ban_id
-             ORDER BY s.gio_bat_dau, d.ten_phong_ban'
+             INNER JOIN shifts s ON s.id = r.shift_id
+             INNER JOIN departments d ON d.id = r.department_id
+             ORDER BY s.start_at, d.department_name'
         )->fetchAll();
         $rulePositions = $this->pdo->query(
-            'SELECT requirement_id, chuc_vu FROM lumicine_schedule_requirement_positions
-             ORDER BY chuc_vu'
+            'SELECT requirement_id, position_title FROM lumicine_schedule_requirement_positions
+             ORDER BY position_title'
         )->fetchAll();
         $positionsByRule = [];
         foreach ($rulePositions as $row) {
-            $positionsByRule[(int) $row['requirement_id']][] = $row['chuc_vu'];
+            $positionsByRule[(int) $row['requirement_id']][] = $row['position_title'];
         }
         foreach ($rules as &$rule) {
             $rule['id'] = (int) $rule['id'];
@@ -169,14 +169,14 @@ class SchedulePlanner extends BaseModel
         }
 
         $shift = $this->pdo->prepare(
-            'SELECT id FROM ca_lam_viec WHERE id = :id AND trang_thai = 1'
+            'SELECT id FROM shifts WHERE id = :id AND status = 1'
         );
         $shift->execute(['id' => $shiftId]);
         if ($shift->fetchColumn() === false) {
             throw new InvalidArgumentException('Ca làm việc không tồn tại hoặc đã ngừng hoạt động.');
         }
         $department = $this->pdo->prepare(
-            'SELECT id FROM phong_ban WHERE id = :id AND trang_thai = 1'
+            'SELECT id FROM departments WHERE id = :id AND status = 1'
         );
         $department->execute(['id' => $departmentId]);
         if ($department->fetchColumn() === false) {
@@ -184,8 +184,8 @@ class SchedulePlanner extends BaseModel
         }
 
         $validPositions = $this->pdo->query(
-            'SELECT DISTINCT chuc_vu FROM nhan_vien
-             WHERE chuc_vu IS NOT NULL AND TRIM(chuc_vu) <> \'\''
+            'SELECT DISTINCT position_title FROM employees
+             WHERE position_title IS NOT NULL AND TRIM(position_title) <> \'\''
         )->fetchAll(PDO::FETCH_COLUMN);
         $positions = array_values(array_unique(array_filter(
             $positions,
@@ -199,12 +199,12 @@ class SchedulePlanner extends BaseModel
         try {
             $save = $this->pdo->prepare(
                 'INSERT INTO lumicine_schedule_requirements
-                    (ca_lam_viec_id, phong_ban_id, min_staff, max_staff, trang_thai)
+                    (shift_id, department_id, min_staff, max_staff, status)
                  VALUES (:shift_id, :department_id, :min_staff, :max_staff, 1)
                  ON DUPLICATE KEY UPDATE
                     min_staff = VALUES(min_staff),
                     max_staff = VALUES(max_staff),
-                    trang_thai = 1'
+                    status = 1'
             );
             $save->execute([
                 'shift_id' => $shiftId,
@@ -216,7 +216,7 @@ class SchedulePlanner extends BaseModel
             if ($requirementId === 0) {
                 $find = $this->pdo->prepare(
                     'SELECT id FROM lumicine_schedule_requirements
-                     WHERE ca_lam_viec_id = :shift_id AND phong_ban_id = :department_id'
+                     WHERE shift_id = :shift_id AND department_id = :department_id'
                 );
                 $find->execute(['shift_id' => $shiftId, 'department_id' => $departmentId]);
                 $requirementId = (int) $find->fetchColumn();
@@ -226,7 +226,7 @@ class SchedulePlanner extends BaseModel
             );
             $removePositions->execute(['id' => $requirementId]);
             $addPosition = $this->pdo->prepare(
-                'INSERT INTO lumicine_schedule_requirement_positions (requirement_id, chuc_vu)
+                'INSERT INTO lumicine_schedule_requirement_positions (requirement_id, position_title)
                  VALUES (:requirement_id, :position)'
             );
             foreach ($positions as $position) {
@@ -254,7 +254,7 @@ class SchedulePlanner extends BaseModel
             throw new InvalidArgumentException('Quy tắc phân ca không hợp lệ.');
         }
         $statement = $this->pdo->prepare(
-            'UPDATE lumicine_schedule_requirements SET trang_thai = :active WHERE id = :id'
+            'UPDATE lumicine_schedule_requirements SET status = :active WHERE id = :id'
         );
         $statement->execute(['active' => $active ? 1 : 0, 'id' => $id]);
         if ($statement->rowCount() === 0) {
@@ -330,8 +330,8 @@ class SchedulePlanner extends BaseModel
 
         $statement = $this->pdo->prepare(
             'UPDATE lumicine_schedule_rule_settings
-             SET trang_thai = :enabled, thu_tu_uu_tien = :priority_order
-             WHERE ma_quy_tac = :code'
+             SET status = :enabled, priority_order = :priority_order
+             WHERE rule_code = :code'
         );
         $statement->execute([
             'enabled' => $enabled ? 1 : 0,
@@ -340,7 +340,7 @@ class SchedulePlanner extends BaseModel
         ]);
         if ($statement->rowCount() === 0) {
             $exists = $this->pdo->prepare(
-                'SELECT 1 FROM lumicine_schedule_rule_settings WHERE ma_quy_tac = :code'
+                'SELECT 1 FROM lumicine_schedule_rule_settings WHERE rule_code = :code'
             );
             $exists->execute(['code' => $code]);
             if ($exists->fetchColumn() === false) {
@@ -412,7 +412,7 @@ class SchedulePlanner extends BaseModel
             $employeeIds = array_values(array_unique($employeeIds));
             sort($employeeIds, SORT_NUMERIC);
             $lockEmployeeRows = $this->pdo->prepare(
-                'SELECT id FROM nhan_vien WHERE id = :id FOR UPDATE'
+                'SELECT id FROM employees WHERE id = :id FOR UPDATE'
             );
             foreach ($employeeIds as $employeeId) {
                 $lockEmployeeRows->execute(['id' => $employeeId]);
@@ -445,7 +445,7 @@ class SchedulePlanner extends BaseModel
             }
             $perRuleDateCounts = [];
             $insert = $this->pdo->prepare(
-                'INSERT INTO phan_ca (nhan_vien_id, ca_lam_viec_id, ngay_lam, dia_diem, trang_thai)
+                'INSERT INTO shift_assignments (employee_id, shift_id, work_date, location, status)
                  VALUES (:employee_id, :shift_id, :work_date, :location, \'DA_PHAN\')'
             );
             $seenEmployees = [];
@@ -550,10 +550,10 @@ class SchedulePlanner extends BaseModel
                 }
                 $seenEmployees[$duplicateKey] = true;
                 $exists = $this->pdo->prepare(
-                    'SELECT id FROM phan_ca
-                     WHERE nhan_vien_id = :employee_id
-                       AND ca_lam_viec_id = :shift_id
-                       AND ngay_lam = :work_date
+                    'SELECT id FROM shift_assignments
+                     WHERE employee_id = :employee_id
+                       AND shift_id = :shift_id
+                       AND work_date = :work_date
                      LIMIT 1'
                 );
                 $exists->execute([
@@ -668,21 +668,21 @@ class SchedulePlanner extends BaseModel
             $policy['max_consecutive_nights'] = null;
         }
         $shiftPlaceholders = implode(',', array_fill(0, count($criteria['shift_ids']), '?'));
-        $sql = 'SELECT r.id, r.ca_lam_viec_id AS shift_id, r.phong_ban_id AS department_id,
-                       r.min_staff, r.max_staff, s.ten_ca AS shift_name,
-                       s.gio_bat_dau AS start, s.gio_ket_thuc AS end,
-                       s.gio_nghi_bat_dau AS break_start, s.gio_nghi_ket_thuc AS break_end,
-                       d.ten_phong_ban AS department_name
+        $sql = 'SELECT r.id, r.shift_id AS shift_id, r.department_id AS department_id,
+                       r.min_staff, r.max_staff, s.shift_name AS shift_name,
+                       s.start_at AS start, s.end_at AS end,
+                       s.break_start_at AS break_start, s.break_end_at AS break_end,
+                       d.department_name AS department_name
                 FROM lumicine_schedule_requirements r
-                INNER JOIN ca_lam_viec s ON s.id = r.ca_lam_viec_id AND s.trang_thai = 1
-                INNER JOIN phong_ban d ON d.id = r.phong_ban_id AND d.trang_thai = 1
-                WHERE r.trang_thai = 1 AND r.ca_lam_viec_id IN (' . $shiftPlaceholders . ')';
+                INNER JOIN shifts s ON s.id = r.shift_id AND s.status = 1
+                INNER JOIN departments d ON d.id = r.department_id AND d.status = 1
+                WHERE r.status = 1 AND r.shift_id IN (' . $shiftPlaceholders . ')';
         $parameters = $criteria['shift_ids'];
         if ($criteria['department_id'] !== null) {
-            $sql .= ' AND r.phong_ban_id = ?';
+            $sql .= ' AND r.department_id = ?';
             $parameters[] = $criteria['department_id'];
         }
-        $sql .= ' ORDER BY s.gio_bat_dau, r.phong_ban_id';
+        $sql .= ' ORDER BY s.start_at, r.department_id';
         if ($forUpdate) {
             $sql .= ' FOR UPDATE';
         }
@@ -694,11 +694,11 @@ class SchedulePlanner extends BaseModel
         }
 
         $positions = $this->pdo->query(
-            'SELECT requirement_id, chuc_vu FROM lumicine_schedule_requirement_positions ORDER BY chuc_vu'
+            'SELECT requirement_id, position_title FROM lumicine_schedule_requirement_positions ORDER BY position_title'
         )->fetchAll();
         $positionsByRule = [];
         foreach ($positions as $row) {
-            $positionsByRule[(int) $row['requirement_id']][] = $row['chuc_vu'];
+            $positionsByRule[(int) $row['requirement_id']][] = $row['position_title'];
         }
         foreach ($rules as &$rule) {
             $rule['id'] = (int) $rule['id'];
@@ -711,11 +711,11 @@ class SchedulePlanner extends BaseModel
         unset($rule);
 
         $employees = $this->pdo->query(
-            'SELECT e.id, e.ho_ten AS name, COALESCE(e.chuc_vu, \'\') AS position,
-                    e.ma_phong_ban AS department_id, e.trang_thai AS active,
-                    e.ngay_nghi_viec AS termination_date
-             FROM nhan_vien e
-             WHERE e.loai_nhan_vien = \'INTERN\''
+            'SELECT e.id, e.full_name AS name, COALESCE(e.position_title, \'\') AS position,
+                    e.department_id AS department_id, e.status AS active,
+                    e.termination_date AS termination_date
+             FROM employees e
+             WHERE e.employee_type = \'INTERN\''
         )->fetchAll();
         foreach ($employees as &$employee) {
             $employee['id'] = (int) $employee['id'];
@@ -728,10 +728,10 @@ class SchedulePlanner extends BaseModel
         unset($employee);
 
         $blockedSlotStatement = $this->pdo->prepare(
-            'SELECT nhan_vien_id AS employee_id, ca_lam_viec_id AS shift_id, ngay_lam AS work_date
-             FROM phan_ca
-             WHERE trang_thai = \'HUY\'
-               AND ngay_lam BETWEEN :from_date AND :to_date'
+            'SELECT employee_id AS employee_id, shift_id AS shift_id, work_date AS work_date
+             FROM shift_assignments
+             WHERE status = \'HUY\'
+               AND work_date BETWEEN :from_date AND :to_date'
         );
         $blockedSlotStatement->execute([
             'from_date' => $criteria['from_date'],
@@ -756,16 +756,16 @@ class SchedulePlanner extends BaseModel
             ->format('Y-m-d');
         $scheduleFrom = min($fromWeek, $nightHistoryStart);
         $scheduleStatement = $this->pdo->prepare(
-            'SELECT a.nhan_vien_id AS employee_id, e.ma_phong_ban AS department_id,
-                    a.ngay_lam AS work_date,
-                    a.ca_lam_viec_id AS shift_id, s.ten_ca AS shift_name, s.gio_bat_dau AS start,
-                    s.gio_ket_thuc AS end, s.gio_nghi_bat_dau AS break_start,
-                    s.gio_nghi_ket_thuc AS break_end
-             FROM phan_ca a
-             INNER JOIN ca_lam_viec s ON s.id = a.ca_lam_viec_id
-             INNER JOIN nhan_vien e ON e.id = a.nhan_vien_id
-             WHERE a.trang_thai = \'DA_PHAN\'
-               AND a.ngay_lam BETWEEN :from_date AND :to_date'
+            'SELECT a.employee_id AS employee_id, e.department_id AS department_id,
+                    a.work_date AS work_date,
+                    a.shift_id AS shift_id, s.shift_name AS shift_name, s.start_at AS start,
+                    s.end_at AS end, s.break_start_at AS break_start,
+                    s.break_end_at AS break_end
+             FROM shift_assignments a
+             INNER JOIN shifts s ON s.id = a.shift_id
+             INNER JOIN employees e ON e.id = a.employee_id
+             WHERE a.status = \'DA_PHAN\'
+               AND a.work_date BETWEEN :from_date AND :to_date'
         );
         $scheduleStatement->execute(['from_date' => $scheduleFrom, 'to_date' => $toWeek]);
         $events = [];
@@ -785,14 +785,14 @@ class SchedulePlanner extends BaseModel
         }
 
         $overtimeStatement = $this->pdo->prepare(
-            'SELECT COALESCE(t.nhan_vien_id, c.nhan_vien_id) AS employee_id,
-                    t.gio_bat_dau AS start_at, t.gio_ket_thuc AS end_at,
-                    GREATEST(0, COALESCE(t.tong_phut_tang_ca,
-                        TIMESTAMPDIFF(MINUTE, t.gio_bat_dau, t.gio_ket_thuc))) AS minutes
-             FROM tang_ca t
-             LEFT JOIN cham_cong c ON c.id = t.cham_cong_id
-             WHERE t.trang_thai = \'DA_DUYET\'
-               AND t.gio_bat_dau < :range_end AND t.gio_ket_thuc > :range_start'
+            'SELECT COALESCE(t.employee_id, c.employee_id) AS employee_id,
+                    t.start_at AS start_at, t.end_at AS end_at,
+                    GREATEST(0, COALESCE(t.overtime_minutes,
+                        TIMESTAMPDIFF(MINUTE, t.start_at, t.end_at))) AS minutes
+             FROM overtime_requests t
+             LEFT JOIN attendance_records c ON c.id = t.attendance_record_id
+             WHERE t.status = \'DA_DUYET\'
+               AND t.start_at < :range_end AND t.end_at > :range_start'
         );
         $overtimeStatement->execute([
             'range_start' => $fromWeek . ' 00:00:00',
@@ -816,10 +816,10 @@ class SchedulePlanner extends BaseModel
         }
 
         $leaveStatement = $this->pdo->prepare(
-            'SELECT nhan_vien_id AS employee_id, gio_bat_dau AS start_at, gio_ket_thuc AS end_at
+            'SELECT employee_id AS employee_id, start_at AS start_at, end_at AS end_at
              FROM lumicine_leave_requests
-             WHERE trang_thai = \'DA_DUYET\'
-               AND gio_bat_dau < :range_end AND gio_ket_thuc > :range_start'
+             WHERE status = \'DA_DUYET\'
+               AND start_at < :range_end AND end_at > :range_start'
         );
         $leaveStatement->execute([
             'range_start' => $fromWeek . ' 00:00:00',
@@ -914,8 +914,8 @@ class SchedulePlanner extends BaseModel
     private function getRuleSettings(): array
     {
         $rows = $this->pdo->query(
-            'SELECT ma_quy_tac AS code, trang_thai AS active,
-                    thu_tu_uu_tien AS priority_order
+            'SELECT rule_code AS code, status AS active,
+                    priority_order AS priority_order
              FROM lumicine_schedule_rule_settings'
         )->fetchAll();
         $settings = [];
@@ -933,11 +933,11 @@ class SchedulePlanner extends BaseModel
     private function getPriorityRules(): array
     {
         return $this->pdo->query(
-            'SELECT ma_quy_tac AS code, thu_tu_uu_tien AS priority_order
+            'SELECT rule_code AS code, priority_order AS priority_order
              FROM lumicine_schedule_rule_settings
-             WHERE trang_thai = 1
-               AND ma_quy_tac IN (\'QT009\', \'QT010\', \'QT012\')
-             ORDER BY thu_tu_uu_tien, ma_quy_tac'
+             WHERE status = 1
+               AND rule_code IN (\'QT009\', \'QT010\', \'QT012\')
+             ORDER BY priority_order, rule_code'
         )->fetchAll();
     }
 

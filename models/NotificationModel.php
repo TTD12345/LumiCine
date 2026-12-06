@@ -15,14 +15,14 @@ class NotificationModel
         try {
             $recipients = $pdo->prepare(
                 'SELECT u.id
-                 FROM nhan_vien e
+                 FROM employees e
                  INNER JOIN lumicine_users u
                      ON u.is_active = 1
                     AND (
                         u.employee_id = e.id
                         OR (
                             u.employee_id IS NULL
-                            AND BINARY u.employee_code = BINARY e.ma_nhan_vien
+                            AND BINARY u.employee_code = BINARY e.employee_code
                         )
                     )
                  WHERE e.id = :employee_id
@@ -95,8 +95,8 @@ class NotificationModel
             $users = $pdo->query(
                 'SELECT u.id, u.role, COALESCE(u.employee_id, e.id) AS employee_id
                  FROM lumicine_users u
-                 LEFT JOIN nhan_vien e
-                    ON BINARY u.employee_code = BINARY e.ma_nhan_vien
+                 LEFT JOIN employees e
+                    ON BINARY u.employee_code = BINARY e.employee_code
                  WHERE u.is_active = 1'
             );
             $insert = $pdo->prepare(

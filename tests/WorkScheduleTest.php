@@ -33,5 +33,29 @@ expectWorkSchedule(
     WorkSchedule::fixedSchedule(WorkSchedule::INTERN, '2026-11-30') === null,
     'An Intern must never fall back to the Fulltime schedule.'
 );
+expectWorkSchedule(
+    !WorkSchedule::overlapsAdministrativeHours(
+        new DateTimeImmutable('2026-11-30 08:30:00'),
+        new DateTimeImmutable('2026-11-30 09:00:00'),
+        WorkSchedule::FULLTIME
+    ),
+    'Fulltime overtime may end at the fixed 09:00 start boundary.'
+);
+expectWorkSchedule(
+    WorkSchedule::overlapsAdministrativeHours(
+        new DateTimeImmutable('2026-11-30 08:30:00'),
+        new DateTimeImmutable('2026-11-30 09:30:00'),
+        WorkSchedule::FULLTIME
+    ),
+    'Fulltime overtime overlapping the 09:00-17:00 schedule must be rejected.'
+);
+expectWorkSchedule(
+    WorkSchedule::overlapsAdministrativeHours(
+        new DateTimeImmutable('2026-11-30 08:30:00'),
+        new DateTimeImmutable('2026-11-30 09:00:00'),
+        WorkSchedule::INTERN
+    ),
+    'Intern overtime keeps the common 08:00-17:00 overlap guard.'
+);
 
 echo "Work schedule tests passed.\n";
