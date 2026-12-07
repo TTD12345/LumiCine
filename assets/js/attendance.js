@@ -747,7 +747,7 @@
                 } else if (attendance.state === 'incomplete') {
                     day.state = 'incomplete';
                 } else if (attendance.checkIn) {
-                    day.state = attendance.state;
+                    if (day.state !== 'holiday-worked') day.state = attendance.state;
                     day.lateMinutes = attendance.lateMinutes;
                     day.earlyMinutes = attendance.earlyMinutes;
                 }
@@ -845,99 +845,10 @@
         sectionHeading.append(period);
         body.append(sectionHeading);
 
-        const legend = document.createElement('div');
-        legend.className = 'calendar-legend';
-        [
-            ['on-time', 'Đúng giờ'],
-            ['late', 'Đi muộn'],
-            ['early', 'Về sớm'],
-            ['leave', 'Nghỉ phép'],
-            ['partial-leave', 'Nghỉ phép một phần'],
-            ['absent', 'Nghỉ không phép'],
-            ['incomplete', 'Chưa check-out'],
-            ['holiday-off', 'Nghỉ lễ'],
-            ['holiday-worked', 'Đi làm ngày lễ'],
-            ['makeup-workday', 'Ngày làm bù'],
-            ['unrecorded', 'Chưa ghi nhận'],
-        ].forEach(([stateName, label]) => {
-            const item = document.createElement('span');
-            item.className = `calendar-legend-item calendar-legend-${stateName}`;
-            const marker = document.createElement('i');
-            marker.className = `calendar-legend-marker calendar-marker-${stateName}`;
-            marker.setAttribute('aria-hidden', 'true');
-            item.append(marker, document.createTextNode(label));
-            legend.append(item);
-        });
-        body.append(legend);
-
-        const calendar = document.createElement('div');
-        calendar.className = 'attendance-calendar';
-        calendar.setAttribute('role', 'grid');
-        calendar.setAttribute('aria-label', `Lịch chấm công ${getPayrollPeriodLabel()}`);
-
-        ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].forEach((label) => {
-            const weekday = document.createElement('div');
-            weekday.className = 'calendar-weekday';
-            weekday.setAttribute('role', 'columnheader');
-            weekday.textContent = label;
-            calendar.append(weekday);
-        });
-
-        const stateLabels = {
-            'on-time': 'Đúng giờ',
-            late: 'Đi muộn',
-            early: 'Về sớm',
-            leave: 'Nghỉ phép',
-            'partial-leave': 'Nghỉ phép một phần',
-            absent: 'Nghỉ không phép',
-            incomplete: 'Chưa check-out',
-            unrecorded: 'Chưa ghi nhận',
-            weekend: 'Cuối tuần',
-            'holiday-off': 'Nghỉ lễ',
-            'holiday-worked': 'Đi làm ngày lễ',
-            'makeup-workday': 'Ngày làm bù',
-        };
-        getDailyCalendar(employee).forEach((day) => {
-            const cell = document.createElement('div');
-            cell.className = `calendar-day${day ? ` calendar-day-${day.state}${day.makeupWorkday ? ' calendar-day-makeup-workday' : ''}` : ' calendar-day-empty'}`;
-            cell.setAttribute('role', 'gridcell');
-            if (day) {
-                const dayNumber = document.createElement('span');
-                dayNumber.className = 'calendar-day-number';
-                dayNumber.textContent = day.dateLabel;
-                if (day.checkIn || day.checkOut) {
-                    const times = document.createElement('span');
-                    times.className = 'calendar-day-times';
-                    times.textContent = `Vào ${day.checkIn || '--:--'} · Ra ${day.checkOut || '--:--'}`;
-                    cell.append(dayNumber, times);
-                } else {
-                    const times = document.createElement('span');
-                    times.className = 'calendar-day-times calendar-day-times-empty';
-                    times.textContent = 'Vào --:-- · Ra --:--';
-                    cell.append(dayNumber, times);
-                }
-                const state = document.createElement('span');
-                state.className = 'calendar-day-state';
-                state.textContent = day.makeupWorkday
-                    ? day.state === 'makeup-workday' || day.state === 'unrecorded'
-                        ? 'Ngày làm bù'
-                        : `Làm bù · ${stateLabels[day.state]}`
-                    : day.holidayName
-                        ? `${day.state === 'holiday-worked' ? 'Đi làm · ' : 'Nghỉ lễ · '}${day.holidayName}`
-                        : stateLabels[day.state];
-                const attendanceNotes = [];
-                if (day.lateMinutes) attendanceNotes.push(`Muộn ${day.lateMinutes} phút`);
-                if (day.earlyMinutes) attendanceNotes.push(`Về sớm ${day.earlyMinutes} phút`);
-                if (attendanceNotes.length > 0) {
-                    state.textContent = `${day.makeupWorkday ? 'Làm bù · ' : ''}${attendanceNotes.join(' · ')}`;
-                }
-                cell.append(state);
-                cell.setAttribute('aria-label', `${day.fullDate}: ${day.makeupWorkday ? `Ngày làm bù, ${stateLabels[day.state]}` : day.holidayName || stateLabels[day.state]}`);
-                if (day.holidayName) cell.title = day.holidayName;
-            }
-            calendar.append(cell);
-        });
-        body.append(calendar);
+        body.append(window.lumiCineAttendanceCalendar.create({
+            days: getDailyCalendar(employee),
+            ariaLabel: `Lịch chấm công ${getPayrollPeriodLabel()}`,
+        }));
 
         if (window.bootstrap?.Modal) {
             modalInstance = modalInstance || new window.bootstrap.Modal(document.getElementById('employee-modal'));

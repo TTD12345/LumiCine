@@ -108,7 +108,9 @@
             const visibleRows = rows.filter((row) => !row.hidden);
             if (visibleRows.length === 0) return;
 
-            const headers = [...attendanceTable.tHead.rows[0].cells].map((cell) => cell.textContent.trim());
+            const exportHeaders = [...attendanceTable.tHead.rows[0].cells]
+                .filter((cell) => cell.dataset.export !== 'false');
+            const headers = exportHeaders.map((cell) => cell.textContent.trim());
             const columnColors = [
                 { header: '#fbdada', headerText: '#a12626', fill: '#fff0f0', text: '#a12626' },
                 { header: '#eaf1f8', headerText: '#304a63', fill: '#ffffff', text: '#40566d' },
@@ -162,7 +164,7 @@
             };
             const headerRow = `<tr>${headers.map((header, index) => cellHtml(header, index, true)).join('')}</tr>`;
             const dataRows = visibleRows.map((row) =>
-                `<tr>${[...row.cells].map((cell, index) =>
+                `<tr>${[...row.cells].filter((cell) => cell.dataset.export !== 'false').map((cell, index) =>
                     cellHtml(cell.textContent.trim(), index, false, row.dataset.status)
                 ).join('')}</tr>`
             ).join('');
@@ -205,5 +207,178 @@
             filter.addEventListener('change', applyAttendanceFilters);
         });
         applyAttendanceFilters();
+
+        const detailData = document.getElementById('admin-attendance-detail-data');
+        const detailDialog = document.getElementById('attendance-employee-dialog');
+        if (detailData && detailDialog) {
+            const detailEmployees = JSON.parse(detailData.textContent);
+            const detailBody = document.getElementById('attendance-employee-detail');
+            const detailConfig = window.hrmAdminAttendanceConfig;
+            const detailStatusLabels = {
+                'on-time': 'Đúng giờ',
+                late: 'Đi muộn',
+                early: 'Về sớm',
+                leave: 'Nghỉ phép',
+                'partial-leave': 'Nghỉ phép một phần',
+                absent: 'Nghỉ không phép',
+                incomplete: 'Chưa check-out',
+                unrecorded: 'Chưa ghi nhận',
+                weekend: 'Cuối tuần',
+            };
+            const detailLegend = [
+                ['on-time', 'Đúng giờ'],
+                ['late', 'Đi muộn'],
+                ['early', 'Về sớm'],
+                ['leave', 'Nghỉ phép'],
+                ['partial-leave', 'Nghỉ phép một phần'],
+                ['absent', 'Nghỉ không phép'],
+                ['incomplete', 'Chưa check-out'],
+                ['unrecorded', 'Chưa ghi nhận'],
+            ];
+            const formatDetailDate = (date) =>
+                `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
+            const getDetailPeriod = () => {
+                const startMonth = Number(detailConfig.month) - 1;
+                const startDay = Math.min(
+                    Number(detailConfig.payrollStartDay),
+                    new Date(Number(detailConfig.year), startMonth + 1, 0).getDate(),
+                );
+                const start = new Date(Number(detailConfig.year), startMonth, startDay);
+                const nextMonth = new Date(Number(detailConfig.year), Number(detailConfig.month), 1);
+                const nextStartDay = Math.min(
+                    Number(detailConfig.payrollStartDay),
+                    new Date(nextMonth.getFullYear(), nextMonth.getMonth() + 1, 0).getDate(),
+                );
+                const nextStart = new Date(nextMonth.getFullYear(), nextMonth.getMonth(), nextStartDay);
+                return {
+                    start,
+                    end: new Date(nextStart.getFullYear(), nextStart.getMonth(), nextStart.getDate() - 1),
+                };
+            };
+            const appendMetric = (metrics, label, value) => {
+                const metric = document.createElement('div');
+                metric.className = 'detail-metric';
+                const title = document.createElement('span');
+                title.textContent = label;
+                const amount = document.createElement('strong');
+                amount.textContent = String(value);
+                metric.append(title, amount);
+                metrics.append(metric);
+            };
+            const openAttendanceDetail = (employee) => {
+                const { start, end } = getDetailPeriod();
+                const periodLabel = `${formatDetailDate(start)} – ${formatDetailDate(end)}`;
+                const title = document.getElementById('attendance-employee-title');
+                title.textContent = `Chi tiết ${employee.name}`;
+                document.getElementById('attendance-employee-subtitle').textContent =
+                    `${employee.id} · ${employee.position} · ${employee.department}`;
+                document.getElementById('attendance-detail-period').textContent = periodLabel;
+                detailBody.replaceChildren();
+
+                const metrics = document.createElement('div');
+                metrics.className = 'detail-metrics';
+                appendMetric(metrics, 'Ngày công thực tế', `${employee.worked}/${employee.workingDays}`);
+                appendMetric(metrics, 'Nghỉ phép', `${employee.leave} ngày`);
+                appendMetric(metrics, 'Vắng mặt', `${employee.absent} ngày`);
+                appendMetric(metrics, 'Đi muộn', `${employee.late} lượt · ${employee.lateMinutes} phút`);
+                appendMetric(metrics, 'Về sớm', `${employee.earlyMinutes} phút`);
+                detailBody.append(metrics);
+
+                const sectionHeading = document.createElement('h3');
+                sectionHeading.className = 'detail-section-title';
+                sectionHeading.textContent = 'Lịch chấm công';
+                const period = document.createElement('span');
+                period.textContent = periodLabel;
+                sectionHeading.append(period);
+                detailBody.append(sectionHeading);
+
+                const legend = document.createElement('div');
+                legend.className = 'calendar-legend';
+                detailLegend.forEach(([stateName, label]) => {
+                    const item = document.createElement('span');
+                    item.className = `calendar-legend-item calendar-legend-${stateName}`;
+                    const marker = document.createElement('i');
+                    marker.className = `calendar-legend-marker calendar-marker-${stateName}`;
+                    marker.setAttribute('aria-hidden', 'true');
+                    item.append(marker, document.createTextNode(label));
+                    legend.append(item);
+                });
+                detailBody.append(legend);
+
+                const calendar = document.createElement('div');
+                calendar.className = 'attendance-calendar attendance-detail-calendar';
+                calendar.setAttribute('role', 'grid');
+                calendar.setAttribute('aria-label', `Lịch chấm công ${periodLabel}`);
+                ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].forEach((label) => {
+                    const weekday = document.createElement('div');
+                    weekday.className = 'calendar-weekday';
+                    weekday.setAttribute('role', 'columnheader');
+                    weekday.textContent = label;
+                    calendar.append(weekday);
+                });
+
+                const records = new Map((employee.dailyRecords || []).map((record) => [record.date, record]));
+                const date = new Date(start);
+                const leadingEmptyDays = (start.getDay() + 6) % 7;
+                for (let index = 0; index < leadingEmptyDays; index += 1) {
+                    const emptyCell = document.createElement('div');
+                    emptyCell.className = 'calendar-day calendar-day-empty';
+                    emptyCell.setAttribute('role', 'gridcell');
+                    calendar.append(emptyCell);
+                }
+                while (date <= end) {
+                    const dateKey = [
+                        date.getFullYear(),
+                        String(date.getMonth() + 1).padStart(2, '0'),
+                        String(date.getDate()).padStart(2, '0'),
+                    ].join('-');
+                    const record = records.get(dateKey);
+                    const stateName = record?.state || (date.getDay() === 0 || date.getDay() === 6 ? 'weekend' : 'unrecorded');
+                    const cell = document.createElement('div');
+                    cell.className = `calendar-day calendar-day-${stateName}`;
+                    cell.setAttribute('role', 'gridcell');
+
+                    const dateLabel = document.createElement('span');
+                    dateLabel.className = 'calendar-day-number';
+                    dateLabel.textContent = `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}`;
+                    const times = document.createElement('span');
+                    times.className = record?.checkIn || record?.checkOut
+                        ? 'calendar-day-times'
+                        : 'calendar-day-times calendar-day-times-empty';
+                    times.textContent = `Vào ${record?.checkIn || '--:--'} · Ra ${record?.checkOut || '--:--'}`;
+                    const state = document.createElement('span');
+                    state.className = 'calendar-day-state';
+                    const notes = [];
+                    if (Number(record?.lateMinutes) > 0) notes.push(`Muộn ${record.lateMinutes} phút`);
+                    if (Number(record?.earlyMinutes) > 0) notes.push(`Về sớm ${record.earlyMinutes} phút`);
+                    state.textContent = notes.join(' · ') || detailStatusLabels[stateName] || 'Chưa ghi nhận';
+                    cell.append(dateLabel, times, state);
+                    cell.setAttribute('aria-label', `${formatDetailDate(date)}: ${state.textContent}`);
+                    calendar.append(cell);
+                    date.setDate(date.getDate() + 1);
+                }
+                while (calendar.children.length % 7 !== 0) {
+                    const emptyCell = document.createElement('div');
+                    emptyCell.className = 'calendar-day calendar-day-empty';
+                    emptyCell.setAttribute('role', 'gridcell');
+                    calendar.append(emptyCell);
+                }
+                detailBody.append(calendar);
+                detailDialog.showModal();
+            };
+
+            attendanceTable.addEventListener('click', (event) => {
+                const button = event.target.closest('[data-view-attendance]');
+                if (!button) return;
+                const employee = detailEmployees.find((item) => String(item.id) === button.dataset.viewAttendance);
+                if (employee) openAttendanceDetail(employee);
+            });
+            detailDialog.querySelectorAll('[data-close-attendance-detail]').forEach((button) => {
+                button.addEventListener('click', () => detailDialog.close());
+            });
+            detailDialog.addEventListener('click', (event) => {
+                if (event.target === detailDialog) detailDialog.close();
+            });
+        }
     }
 })();
