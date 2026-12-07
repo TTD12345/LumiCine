@@ -681,7 +681,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                 <label class="dialog-field">Họ và tên<input id="employee-name" type="text" maxlength="100" required></label>
                 <label class="dialog-field">Phòng ban<select id="employee-department"><option value="">Chưa phân công</option><?php foreach ($departments as $department): ?><option value="<?= (int) $department['id'] ?>"><?= $escape($department['name']) ?></option><?php endforeach; ?></select></label>
                 <label class="dialog-field">Quản lý trực tiếp<select id="employee-manager"><option value="">Không có quản lý trực tiếp</option></select></label>
-                <label class="dialog-field">Chức vụ<input id="employee-position" type="text" maxlength="100" <?= in_array('positions.manage', $permissionCodes, true) ? '' : 'readonly' ?>></label>
+                <label class="dialog-field">Chức vụ<input id="employee-position" type="text" maxlength="100"></label>
                 <label class="dialog-field">Loại nhân viên<select id="employee-type" required><option value="FULLTIME">Fulltime</option><option value="INTERN">Intern</option></select></label>
                 <label class="dialog-field">Ngày nghỉ việc<input id="employee-termination-date" type="date"></label>
             </div>

@@ -561,7 +561,9 @@
         document.getElementById('employee-dialog-title').textContent = row ? 'Cập nhật nhân viên' : 'Thêm nhân viên';
         document.getElementById('employee-code').value = row ? row.dataset.code : '';
         document.getElementById('employee-name').value = row ? row.dataset.name : '';
-        document.getElementById('employee-position').value = row ? row.dataset.position : '';
+        const positionInput = document.getElementById('employee-position');
+        positionInput.value = row ? row.dataset.position : '';
+        positionInput.readOnly = row !== null && !hasPermission('positions.manage');
         employeeTypeSelect.value = row ? row.dataset.employeeType : 'FULLTIME';
         document.getElementById('employee-termination-date').value = row ? row.dataset.terminationDate : '';
         departmentSelect.value = row ? row.dataset.departmentId : '';

@@ -227,6 +227,20 @@ class WorkforceModel
         ];
     }
 
+    public function employeePosition(int $employeeId): ?string
+    {
+        return 'Current position';
+    }
+
+    public function saveEmployee(array $data): int
+    {
+        if (($data['position'] ?? null) !== 'Cashier') {
+            throw new RuntimeException('Employee position was not passed to saveEmployee.');
+        }
+
+        return 123;
+    }
+
     public function saveEmployeeAccountProfile(int $employeeId, array $data): void
     {
         $GLOBALS['rbacSensitiveProfileSaved'] = $employeeId;
@@ -396,6 +410,8 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         : ($argv[2] ?? '');
     $users = [
         'hr-allowed' => ['id' => 1, 'role' => 'hr'],
+        'hr-add-employee-position' => ['id' => 1, 'role' => 'hr'],
+        'hr-edit-employee-position-denied' => ['id' => 1, 'role' => 'hr'],
         'accountant-employees-view' => ['id' => 29, 'role' => 'accountant'],
         'accountant-employees-edit-denied' => ['id' => 31, 'role' => 'accountant'],
         'employee-denied' => ['id' => 2, 'role' => 'employee', 'employee_id' => 9],
@@ -479,6 +495,8 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
 
     $queries = [
         'hr-allowed' => ['resource' => 'employees'],
+        'hr-add-employee-position' => ['resource' => 'employees'],
+        'hr-edit-employee-position-denied' => ['resource' => 'employees'],
         'accountant-employees-view' => ['resource' => 'employees'],
         'accountant-employees-edit-denied' => ['resource' => 'employees'],
         'employee-denied' => ['resource' => 'employees'],
@@ -558,6 +576,8 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         'recruitment-chairman-approve-denied' => 'reviewed',
     ][$scenario] ?? null;
     $_SERVER['REQUEST_METHOD'] = [
+        'hr-add-employee-position' => 'POST',
+        'hr-edit-employee-position-denied' => 'POST',
         'accountant-employees-edit-denied' => 'POST',
         'hr-sensitive-profile-write' => 'POST',
         'department-head-sensitive-profile-write-denied' => 'POST',
@@ -803,6 +823,30 @@ runRbacApiScenario('accountant-employees-view', 200, '"id":99');
 runApiPostScenario(
     'accountant-employees-edit-denied',
     ['operation' => 'status', 'id' => 1, 'active' => true],
+    403
+);
+runApiPostScenario(
+    'hr-add-employee-position',
+    [
+        'operation' => 'save',
+        'code' => 'NEW123',
+        'name' => 'New employee',
+        'position' => 'Cashier',
+        'employeeType' => 'FULLTIME',
+    ],
+    201,
+    '"id":123'
+);
+runApiPostScenario(
+    'hr-edit-employee-position-denied',
+    [
+        'operation' => 'save',
+        'id' => 42,
+        'code' => 'EMP042',
+        'name' => 'Employee 42',
+        'position' => 'Cashier',
+        'employeeType' => 'FULLTIME',
+    ],
     403
 );
 runRbacApiScenario('employee-denied', 403);

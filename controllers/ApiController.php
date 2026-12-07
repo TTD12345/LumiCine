@@ -402,7 +402,7 @@ class ApiController
                 if ($currentPosition === null) {
                     $this->respond(['error' => 'Không tìm thấy hồ sơ nhân viên.'], 404);
                 }
-                if ($position !== $currentPosition) {
+                if ($targetId !== null && $position !== $currentPosition) {
                     $this->requirePermission((int) $user['id'], 'positions.manage');
                 }
                 $managerEmployeeId = $payload['managerEmployeeId'] ?? null;
