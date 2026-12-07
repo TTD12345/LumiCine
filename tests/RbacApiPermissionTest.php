@@ -12,7 +12,8 @@ class AuthorizationModel
 {
     private const ROLE_PERMISSIONS = [
         'hr' => [
-            'employees.view', 'contracts.view', 'leave.view', 'leave.receive',
+            'employees.view', 'employees.manage', 'contracts.view', 'leave.view', 'leave.receive',
+            'employees.sensitive.view',
             'overtime.view', 'overtime.receive',
             'attendance.self', 'attendance.self.view', 'timesheet.self.view',
             'leave.submit', 'leave.self.view', 'overtime.submit', 'overtime.self.view',
@@ -24,7 +25,7 @@ class AuthorizationModel
             'reports.view', 'reports.payroll.view',
         ],
         'department_head' => [
-            'employees.view', 'leave.view', 'leave.confirm',
+            'employees.view', 'employees.manage', 'leave.view', 'leave.confirm',
             'overtime.view', 'overtime.confirm',
             'recruitment.view', 'recruitment.propose',
             'attendance.self', 'attendance.self.view', 'timesheet.self.view',
@@ -208,7 +209,27 @@ class WorkforceModel
         return [
             'employee_code' => 'E' . $employeeId,
             'name' => 'Employee ' . $employeeId,
+            'national_id_number' => 'TEST-ID-' . $employeeId,
         ];
+    }
+
+    public function employeeProfileDetails(
+        int $employeeId,
+        ?int $month = null,
+        ?int $year = null
+    ): array
+    {
+        return [
+            'profile' => $this->employeeProfile($employeeId),
+            'attendance' => [],
+            'leave' => [],
+            'overtime' => [],
+        ];
+    }
+
+    public function saveEmployeeAccountProfile(int $employeeId, array $data): void
+    {
+        $GLOBALS['rbacSensitiveProfileSaved'] = $employeeId;
     }
 
     private function filterEmployees(?array $departmentIds, ?array $employeeIds): array
@@ -383,7 +404,11 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         'employee-grant-deny' => ['id' => 5, 'role' => 'employee', 'employee_id' => 9],
         'department-head-scoped' => ['id' => 10, 'role' => 'department_head', 'employee_id' => 10],
         'department-head-profile-in-scope' => ['id' => 10, 'role' => 'department_head', 'employee_id' => 10],
+        'department-head-profile-other-in-scope' => ['id' => 10, 'role' => 'department_head', 'employee_id' => 10],
         'department-head-profile-out-of-scope' => ['id' => 10, 'role' => 'department_head', 'employee_id' => 10],
+        'hr-profile-sensitive' => ['id' => 1, 'role' => 'hr'],
+        'hr-sensitive-profile-write' => ['id' => 1, 'role' => 'hr'],
+        'department-head-sensitive-profile-write-denied' => ['id' => 10, 'role' => 'department_head', 'employee_id' => 10],
         'department-head-own-leave' => ['id' => 77, 'role' => 'department_head', 'employee_id' => 10],
         'department-head-own-leave-denied' => ['id' => 79, 'role' => 'department_head', 'employee_id' => 10],
         'department-head-own-overtime' => ['id' => 78, 'role' => 'department_head', 'employee_id' => 10],
@@ -462,7 +487,11 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         'employee-grant-deny' => ['resource' => 'employees'],
         'department-head-scoped' => ['resource' => 'employees'],
         'department-head-profile-in-scope' => ['resource' => 'employees', 'profileId' => 50],
+        'department-head-profile-other-in-scope' => ['resource' => 'employees', 'profileId' => 42],
         'department-head-profile-out-of-scope' => ['resource' => 'employees', 'profileId' => 99],
+        'hr-profile-sensitive' => ['resource' => 'employees', 'profileId' => 99],
+        'hr-sensitive-profile-write' => ['resource' => 'employees'],
+        'department-head-sensitive-profile-write-denied' => ['resource' => 'employees'],
         'department-head-own-leave' => ['resource' => 'leave', 'view' => 'self'],
         'department-head-own-leave-denied' => ['resource' => 'leave', 'view' => 'self'],
         'department-head-own-overtime' => ['resource' => 'overtime', 'view' => 'self'],
@@ -530,6 +559,8 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
     ][$scenario] ?? null;
     $_SERVER['REQUEST_METHOD'] = [
         'accountant-employees-edit-denied' => 'POST',
+        'hr-sensitive-profile-write' => 'POST',
+        'department-head-sensitive-profile-write-denied' => 'POST',
         'recruitment-post-denied' => 'POST',
         'recruitment-put-denied' => 'PUT',
         'recruitment-delete-denied' => 'DELETE',
@@ -586,6 +617,30 @@ function runRbacApiScenario(
     }
 
     $requestPayload = [
+        'hr-sensitive-profile-write' => [
+            'operation' => 'sensitive-profile',
+            'id' => 99,
+            'workEmail' => 'employee@example.test',
+            'gender' => 'female',
+            'permanentAddress' => 'Test address',
+            'currentAddress' => 'Current test address',
+            'nationalIdNumber' => 'TEST-ID-99',
+            'nationalIdIssueDate' => '2020-01-01',
+            'nationalIdIssuePlace' => 'Test authority',
+            'emergencyPhone' => '+10000000000',
+        ],
+        'department-head-sensitive-profile-write-denied' => [
+            'operation' => 'sensitive-profile',
+            'id' => 50,
+            'workEmail' => 'employee@example.test',
+            'gender' => 'female',
+            'permanentAddress' => 'Test address',
+            'currentAddress' => 'Current test address',
+            'nationalIdNumber' => 'TEST-ID-50',
+            'nationalIdIssueDate' => '2020-01-01',
+            'nationalIdIssuePlace' => 'Test authority',
+            'emergencyPhone' => '+10000000000',
+        ],
         'salary-lock-self' => ['operation' => 'lock', 'salaryId' => 501],
         'salary-lock-other' => ['operation' => 'lock', 'salaryId' => 502],
         'salary-lock-unauthorized' => ['operation' => 'lock', 'salaryId' => 502],
@@ -756,7 +811,33 @@ runRbacApiScenario('employee-grant', 200, '"id":42', '"id":50');
 runRbacApiScenario('employee-grant-deny', 403);
 runRbacApiScenario('department-head-scoped', 200, '"id":50', '"id":99');
 runRbacApiScenario('department-head-profile-in-scope', 200, '"employee_code":"E50"');
+runRbacApiScenario('department-head-profile-other-in-scope', 200, '"employee_code":"E42"', '"national_id_number":"TEST-ID-42"');
 runRbacApiScenario('department-head-profile-out-of-scope', 403);
+runRbacApiScenario('hr-profile-sensitive', 200, '"national_id_number":"TEST-ID-99"');
+runApiPostScenario('hr-sensitive-profile-write', [
+    'operation' => 'sensitive-profile',
+    'id' => 99,
+    'workEmail' => 'employee@example.test',
+    'gender' => 'female',
+    'permanentAddress' => 'Test address',
+    'currentAddress' => 'Current test address',
+    'nationalIdNumber' => 'TEST-ID-99',
+    'nationalIdIssueDate' => '2020-01-01',
+    'nationalIdIssuePlace' => 'Test authority',
+    'emergencyPhone' => '+10000000000',
+], 200, 'success');
+runApiPostScenario('department-head-sensitive-profile-write-denied', [
+    'operation' => 'sensitive-profile',
+    'id' => 50,
+    'workEmail' => 'employee@example.test',
+    'gender' => 'female',
+    'permanentAddress' => 'Test address',
+    'currentAddress' => 'Current test address',
+    'nationalIdNumber' => 'TEST-ID-50',
+    'nationalIdIssueDate' => '2020-01-01',
+    'nationalIdIssuePlace' => 'Test authority',
+    'emergencyPhone' => '+10000000000',
+], 403);
 runRbacApiScenario('department-head-own-leave', 200, '"id":700', '"id":999');
 runRbacApiScenario('department-head-own-leave-denied', 403);
 runRbacApiScenario('department-head-own-overtime', 200, '"id":800', '"id":999');

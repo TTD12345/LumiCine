@@ -203,19 +203,143 @@ class ApiController
                             'view',
                             (int) $profileId
                         );
-                        $this->respond(['profile' => $workforce->employeeProfile((int) $profileId)]);
+                        $attendanceMonth = null;
+                        $attendanceYear = null;
+                        if (array_key_exists('month', $_GET) || array_key_exists('year', $_GET)) {
+                            if (!array_key_exists('month', $_GET) || !array_key_exists('year', $_GET)) {
+                                throw new InvalidArgumentException('Tháng bảng công không hợp lệ.');
+                            }
+                            $attendanceMonth = filter_var($_GET['month'], FILTER_VALIDATE_INT);
+                            $attendanceYear = filter_var($_GET['year'], FILTER_VALIDATE_INT);
+                            if ($attendanceMonth === false || $attendanceYear === false) {
+                                throw new InvalidArgumentException('Tháng bảng công không hợp lệ.');
+                            }
+                        }
+                        $details = $workforce->employeeProfileDetails(
+                            (int) $profileId,
+                            $attendanceMonth === null ? null : (int) $attendanceMonth,
+                            $attendanceYear === null ? null : (int) $attendanceYear
+                        );
+                        $canViewAttendance = $authorization->hasPermission((int) $user['id'], 'attendance.view')
+                            || $authorization->hasPermission((int) $user['id'], 'timesheet.view');
+                        $canViewLeave = $authorization->hasPermission((int) $user['id'], 'leave.view');
+                        $canViewOvertime = $authorization->hasPermission((int) $user['id'], 'overtime.view');
+                        $canViewContracts = $authorization->hasPermission((int) $user['id'], 'contracts.view');
+                        $canViewSensitiveProfile = $authorization->hasPermission(
+                            (int) $user['id'],
+                            'employees.sensitive.view'
+                        ) || (int) $profileId === $linkedEmployeeId;
+                        $canManage = $authorization->hasPermission((int) $user['id'], 'employees.manage');
+                        if (!$canViewAttendance) {
+                            unset($details['attendance']);
+                        }
+                        if (!$canViewLeave) {
+                            unset($details['leave']);
+                        }
+                        if (!$canViewOvertime) {
+                            unset($details['overtime']);
+                        }
+                        if (!$canViewSensitiveProfile) {
+                            unset(
+                                $details['profile']['birth_date'],
+                                $details['profile']['phone'],
+                                $details['profile']['email'],
+                                $details['profile']['work_email'],
+                                $details['profile']['gender'],
+                                $details['profile']['permanent_address'],
+                                $details['profile']['current_address'],
+                                $details['profile']['national_id_number'],
+                                $details['profile']['national_id_issue_date'],
+                                $details['profile']['national_id_issue_place'],
+                                $details['profile']['emergency_phone']
+                            );
+                        }
+                        $details['contracts'] = $canViewContracts
+                            ? (new HrmModulesModel())->contracts(
+                                (int) $profileId,
+                                $scopeDepartmentIds,
+                                $scopeEmployeeIds
+                            )
+                            : [];
+                        $details['permissions'] = [
+                            'attendance' => $canViewAttendance,
+                            'leave' => $canViewLeave,
+                            'overtime' => $canViewOvertime,
+                            'contracts' => $canViewContracts,
+                            'manage' => $canManage,
+                            'sensitive' => $canViewSensitiveProfile,
+                            'sensitiveManage' => $canManage && $canViewSensitiveProfile,
+                        ];
+                        $this->respond(['profile' => $details]);
                     }
                     $includeInactive = ($_GET['includeInactive'] ?? '') === '1';
-                    $this->respond([
-                        'employees' => $includeInactive
-                            ? $workforce->listManagedEmployees($scopeDepartmentIds, $scopeEmployeeIds)
-                            : $workforce->listEmployees($scopeDepartmentIds, $scopeEmployeeIds),
-                    ]);
+                    $hasEmployeeFilters = array_key_exists('search', $_GET)
+                        || array_key_exists('departmentId', $_GET)
+                        || array_key_exists('position', $_GET)
+                        || array_key_exists('status', $_GET)
+                        || array_key_exists('page', $_GET)
+                        || array_key_exists('perPage', $_GET);
+                    if (!$includeInactive && !$hasEmployeeFilters) {
+                        $this->respond([
+                            'employees' => $workforce->listEmployees($scopeDepartmentIds, $scopeEmployeeIds),
+                        ]);
+                    }
+                    $search = $_GET['search'] ?? '';
+                    $departmentId = $_GET['departmentId'] ?? null;
+                    $position = $_GET['position'] ?? '';
+                    $status = $_GET['status'] ?? 'all';
+                    $page = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT);
+                    $perPage = filter_var($_GET['perPage'] ?? 20, FILTER_VALIDATE_INT);
+                    if (
+                        !is_string($search)
+                        || ($departmentId !== null && !is_string($departmentId) && !is_int($departmentId))
+                        || !is_string($position)
+                        || !is_string($status)
+                        || $page === false
+                        || $page < 1
+                        || $perPage === false
+                        || $perPage < 1
+                    ) {
+                        throw new InvalidArgumentException('Thông tin lọc nhân viên không hợp lệ.');
+                    }
+
+                    $result = $workforce->searchManagedEmployees(
+                        $scopeDepartmentIds,
+                        $scopeEmployeeIds,
+                        [
+                            'search' => $search,
+                            'departmentId' => $departmentId,
+                            'position' => $position,
+                            'status' => $includeInactive
+                                ? $status
+                                : 'active',
+                            'page' => $page,
+                            'perPage' => $perPage,
+                        ]
+                    );
+                    $this->respond($result);
                 }
 
                 $payload = $this->readPayload();
                 $this->requirePermission((int) $user['id'], 'employees.manage');
                 $operation = $payload['operation'] ?? 'save';
+                if ($operation === 'sensitive-profile') {
+                    $this->requirePermission((int) $user['id'], 'employees.sensitive.view');
+                    $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
+                    if ($id === false || $id < 1) {
+                        throw new InvalidArgumentException('Nhân viên không hợp lệ.');
+                    }
+                    $this->requireEmployeeAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'employees.manage',
+                        'manage',
+                        (int) $id
+                    );
+                    $workforce->saveEmployeeAccountProfile((int) $id, $payload);
+                    $this->respond(['success' => true]);
+                }
                 if ($operation === 'status') {
                     $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
                     $active = $payload['active'] ?? null;

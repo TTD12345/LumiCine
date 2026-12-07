@@ -448,22 +448,42 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                             <button class="button button-primary" type="button" id="add-workforce-employee" <?= $canManageEmployees ? '' : 'hidden' ?>><i class="bi bi-person-plus"></i> Thêm nhân viên</button>
                         </div>
                         <p class="mapping-feedback" id="employee-management-feedback" role="status" aria-live="polite"></p>
+                        <div class="employee-management-summary" aria-label="Thống kê nhân viên">
+                            <article><span>Tổng nhân viên</span><strong id="employee-stat-total">0</strong></article>
+                            <article><span>Đang làm việc</span><strong id="employee-stat-active">0</strong></article>
+                            <article><span>Ngừng hoạt động</span><strong id="employee-stat-inactive">0</strong></article>
+                        </div>
+                        <div class="employee-management-filters" role="search" aria-label="Tìm kiếm và lọc nhân viên">
+                            <label>Tìm kiếm
+                                <input id="employee-search" type="search" placeholder="Mã, họ tên hoặc email">
+                            </label>
+                            <label>Phòng ban
+                                <select id="employee-department-filter"><option value="">Tất cả phòng ban</option><?php foreach ($departments as $department): ?><option value="<?= (int) $department['id'] ?>"><?= $escape($department['name']) ?></option><?php endforeach; ?></select>
+                            </label>
+                            <label>Chức vụ
+                                <select id="employee-position-filter"><option value="">Tất cả chức vụ</option><?php $positions = array_values(array_unique(array_filter(array_column($managedEmployees, 'position')))); sort($positions, SORT_NATURAL | SORT_FLAG_CASE); foreach ($positions as $position): ?><option value="<?= $escape($position) ?>"><?= $escape($position) ?></option><?php endforeach; ?></select>
+                            </label>
+                            <label>Trạng thái
+                                <select id="employee-status-filter"><option value="all">Tất cả trạng thái</option><option value="active">Đang làm việc</option><option value="inactive">Ngừng hoạt động</option></select>
+                            </label>
+                        </div>
                         <div class="table-wrap">
                             <table class="employee-table" id="workforce-employee-table">
-                                <thead><tr><th>Mã nhân viên</th><th>Họ và tên</th><th>Phòng ban</th><th>Chức vụ</th><th>Loại nhân viên</th><th>Ngày nghỉ việc</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                                <thead><tr><th>Mã nhân viên</th><th>Họ và tên</th><th>Email</th><th>Số điện thoại</th><th>Phòng ban</th><th>Chức vụ</th><th>Ngày vào làm</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
                                 <tbody>
                                     <?php if ($managedEmployees === []): ?>
-                                        <tr data-empty-row><td colspan="8">Chưa có hồ sơ nhân viên.</td></tr>
+                                        <tr data-empty-row><td colspan="9">Chưa có hồ sơ nhân viên.</td></tr>
                                     <?php else: ?>
                                         <?php foreach ($managedEmployees as $employee): ?>
                                             <?php $active = (int) $employee['active'] === 1; ?>
-                                            <tr data-employee-row data-id="<?= (int) $employee['id'] ?>" data-code="<?= $escape($employee['code']) ?>" data-name="<?= $escape($employee['name']) ?>" data-position="<?= $escape($employee['position']) ?>" data-employee-type="<?= $escape($employee['employee_type']) ?>" data-department-id="<?= $employee['department_id'] === null ? '' : (int) $employee['department_id'] ?>" data-manager-employee-id="<?= $employee['manager_employee_id'] === null ? '' : (int) $employee['manager_employee_id'] ?>" data-termination-date="<?= $escape($employee['termination_date'] ?? '') ?>" data-active="<?= $active ? '1' : '0' ?>">
+                                            <tr data-employee-row data-id="<?= (int) $employee['id'] ?>" data-code="<?= $escape($employee['code']) ?>" data-name="<?= $escape($employee['name']) ?>" data-position="<?= $escape($employee['position']) ?>" data-employee-type="<?= $escape($employee['employee_type']) ?>" data-department-id="<?= $employee['department_id'] === null ? '' : (int) $employee['department_id'] ?>" data-manager-employee-id="<?= $employee['manager_employee_id'] === null ? '' : (int) $employee['manager_employee_id'] ?>" data-email="<?= $escape($employee['email'] ?? '') ?>" data-phone="<?= $escape($employee['phone'] ?? '') ?>" data-hire-date="<?= $escape($employee['hire_date'] ?? '') ?>" data-avatar="<?= $escape($employee['avatar_path'] ?? '') ?>" data-termination-date="<?= $escape($employee['termination_date'] ?? '') ?>" data-active="<?= $active ? '1' : '0' ?>">
                                                 <td><button class="employee-id-link" type="button" data-view-employee-profile aria-label="Xem hồ sơ nhân viên <?= $escape($employee['code']) ?> — <?= $escape($employee['name']) ?>"><?= $escape($employee['code']) ?></button></td>
-                                                <td><?= $escape($employee['name']) ?></td>
+                                                <td class="employee-name-cell"><?php if (!empty($employee['avatar_path'])): ?><img class="employee-avatar-image" src="<?= $escape($employee['avatar_path']) ?>" alt=""><?php else: ?><span class="avatar employee-avatar"><?= $escape(mb_strtoupper(mb_substr($employee['name'], 0, 1, 'UTF-8'), 'UTF-8')) ?></span><?php endif; ?><strong><?= $escape($employee['name']) ?></strong></td>
+                                                <td><?= $escape($employee['email'] !== '' ? $employee['email'] : '—') ?></td>
+                                                <td><?= $escape($employee['phone'] !== '' ? $employee['phone'] : '—') ?></td>
                                                 <td><?= $escape($employee['department'] !== '' ? $employee['department'] : 'Chưa phân công') ?></td>
                                                 <td><?= $escape($employee['position'] !== '' ? $employee['position'] : '—') ?></td>
-                                                <td><?= $employee['employee_type'] === WorkSchedule::INTERN ? 'Intern' : 'Fulltime' ?></td>
-                                                <td><?= $escape($employee['termination_date'] ?? '—') ?></td>
+                                                <td><?= $escape($employee['hire_date'] ?? '—') ?></td>
                                                 <td><span class="status-badge <?= $active ? 'status-complete' : 'status-incomplete' ?>"><?= $active ? 'Đang làm việc' : 'Ngừng hoạt động' ?></span></td>
                                                 <td class="workforce-row-actions">
                                                     <?php if ($canManageEmployees): ?><button class="button button-outline" type="button" data-edit-employee>Sửa</button>
@@ -475,6 +495,13 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                 </tbody>
                             </table>
                         </div>
+                        <footer class="employee-management-pagination" aria-label="Phân trang nhân viên">
+                            <span id="employee-page-label">—</span>
+                            <div>
+                                <button class="button button-light" id="employee-page-prev" type="button" aria-label="Trang trước" disabled><i class="bi bi-chevron-left"></i></button>
+                                <button class="button button-light" id="employee-page-next" type="button" aria-label="Trang sau" disabled><i class="bi bi-chevron-right"></i></button>
+                            </div>
+                        </footer>
                     </section>
                     <?php if ($hasPermission('departments.view')): ?>
                     <section class="data-card" aria-labelledby="workforce-departments-title">
@@ -554,7 +581,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                         </div>
                         <div class="table-wrap attendance-admin-table-wrap">
                             <table class="employee-table" id="admin-attendance-table">
-                                <thead><tr><th>Mã NV</th><th>Nhân viên</th><th>Bộ phận</th><th>Chức vụ</th><th>Ngày công</th><th>Nghỉ phép</th><th>Vắng không phép</th><th>Đi muộn</th><th>Phút về sớm</th><th>Trạng thái</th></tr></thead>
+                                <thead><tr><th>Mã NV</th><th>Nhân viên</th><th>Bộ phận</th><th>Chức vụ</th><th>Ngày công</th><th>Nghỉ phép</th><th>Vắng không phép</th><th>Đi muộn</th><th>Phút về sớm</th><th>Trạng thái</th><th data-export="false">Thao tác</th></tr></thead>
                                 <tbody id="admin-attendance-rows">
                                     <?php foreach ($employees as $employee): ?>
                                         <?php $attendanceStatus = $attendanceStatusFor($employee); ?>
@@ -573,6 +600,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                             <td><?= (int) $employee['late'] ?> lượt / <?= (int) $employee['lateMinutes'] ?> phút</td>
                                             <td><?= (int) $employee['earlyMinutes'] ?> phút</td>
                                             <td><span class="status-badge status-<?= $escape($attendanceStatus) ?>"><?= $escape($attendanceStatusLabels[$attendanceStatus]) ?></span></td>
+                                            <td data-export="false"><button class="view-button" type="button" data-view-attendance="<?= $escape($employee['id']) ?>" aria-label="Xem chi tiết chấm công <?= $escape($employee['name']) ?>"><i class="bi bi-eye" aria-hidden="true"></i><span>Xem</span></button></td>
                                         </tr>
                                     <?php endforeach; ?>
                                 </tbody>
@@ -662,27 +690,104 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
         </form>
     </dialog>
     <dialog class="holiday-dialog workforce-dialog employee-profile-dialog" id="employee-profile-dialog" aria-labelledby="employee-profile-title">
-        <div class="holiday-dialog-content">
-            <header class="dialog-heading">
-                <div><span class="page-kicker"><span></span> HỒ SƠ NHÂN VIÊN</span><h2 id="employee-profile-title">Thông tin nhân viên</h2><p>Thông tin hồ sơ nhân viên trong phạm vi được cấp quyền.</p></div>
+        <div class="holiday-dialog-content employee-profile-content">
+            <header class="dialog-heading employee-profile-heading">
+                <div class="employee-profile-identity">
+                    <span class="employee-profile-avatar" id="employee-profile-avatar">NV</span>
+                    <div>
+                        <span class="page-kicker"><span></span> HỒ SƠ NHÂN VIÊN</span>
+                        <h2 id="employee-profile-title">Thông tin nhân viên</h2>
+                        <p id="employee-profile-subtitle">Thông tin hồ sơ nhân viên trong phạm vi được cấp quyền.</p>
+                    </div>
+                </div>
                 <button class="dialog-close" type="button" data-close-employee-profile aria-label="Đóng"><i class="bi bi-x-lg"></i></button>
             </header>
             <p class="workforce-dialog-feedback" id="employee-profile-feedback" role="status" aria-live="polite"></p>
-            <dl class="workforce-profile-details" id="employee-profile-details" hidden>
-                <div><dt>Mã nhân viên</dt><dd id="employee-profile-code"></dd></div>
-                <div><dt>Họ và tên</dt><dd id="employee-profile-name"></dd></div>
-                <div><dt>Ngày sinh</dt><dd id="employee-profile-birth-date"></dd></div>
-                <div><dt>Phòng ban</dt><dd id="employee-profile-department"></dd></div>
-                <div><dt>Quản lý trực tiếp</dt><dd id="employee-profile-manager"></dd></div>
-                <div><dt>Chức vụ</dt><dd id="employee-profile-position"></dd></div>
-                <div><dt>Loại nhân viên</dt><dd id="employee-profile-type"></dd></div>
-                <div><dt>Ngày vào làm</dt><dd id="employee-profile-hire-date"></dd></div>
-                <div><dt>Ngày nghỉ việc</dt><dd id="employee-profile-termination-date"></dd></div>
-                <div><dt>Trạng thái</dt><dd id="employee-profile-status"></dd></div>
-                <div><dt>Số điện thoại</dt><dd id="employee-profile-phone"></dd></div>
-                <div><dt>Email</dt><dd id="employee-profile-email"></dd></div>
-            </dl>
-            <footer class="dialog-actions"><button class="button button-light" type="button" data-close-employee-profile>Đóng</button></footer>
+            <div id="employee-profile-details" hidden>
+                <nav class="employee-profile-tabs" aria-label="Nhóm thông tin nhân viên">
+                    <button type="button" class="active" data-profile-tab="overview">Tổng quan</button>
+                    <button type="button" data-profile-tab="personal">Cá nhân</button>
+                    <button type="button" data-profile-tab="attendance" data-profile-module="attendance">Chấm công</button>
+                    <button type="button" data-profile-tab="leave" data-profile-module="leave">Nghỉ phép</button>
+                    <button type="button" data-profile-tab="overtime" data-profile-module="overtime">Tăng ca</button>
+                    <button type="button" data-profile-tab="contracts" data-profile-module="contracts">Hợp đồng</button>
+                </nav>
+                <section class="employee-profile-panel active" data-profile-panel="overview">
+                    <div class="employee-profile-status-row"><span class="status-badge" id="employee-profile-status"></span><span id="employee-profile-code"></span></div>
+                    <dl class="workforce-profile-details">
+                        <div><dt>Họ và tên</dt><dd id="employee-profile-name"></dd></div>
+                        <div><dt>Chức vụ</dt><dd id="employee-profile-position"></dd></div>
+                        <div><dt>Phòng ban</dt><dd id="employee-profile-department"></dd></div>
+                        <div><dt>Loại nhân viên</dt><dd id="employee-profile-type"></dd></div>
+                        <div><dt>Quản lý trực tiếp</dt><dd id="employee-profile-manager"></dd></div>
+                        <div><dt>Ngày vào làm</dt><dd id="employee-profile-hire-date"></dd></div>
+                    </dl>
+                </section>
+                <section class="employee-profile-panel" data-profile-panel="personal" hidden>
+                    <dl class="workforce-profile-details">
+                        <div><dt>Họ và tên</dt><dd id="employee-profile-personal-name"></dd></div>
+                        <div><dt>Ngày sinh</dt><dd id="employee-profile-birth-date"></dd></div>
+                        <div><dt>Số điện thoại</dt><dd id="employee-profile-phone"></dd></div>
+                        <div><dt>Email cá nhân / liên hệ</dt><dd id="employee-profile-email"></dd></div>
+                        <div><dt>Email công việc</dt><dd id="employee-profile-work-email"></dd></div>
+                        <div><dt>Giới tính</dt><dd id="employee-profile-gender"></dd></div>
+                        <div><dt>Địa chỉ thường trú</dt><dd id="employee-profile-permanent-address"></dd></div>
+                        <div><dt>Địa chỉ hiện tại</dt><dd id="employee-profile-current-address"></dd></div>
+                        <div><dt>Số CCCD</dt><dd id="employee-profile-national-id"></dd></div>
+                        <div><dt>Ngày cấp CCCD</dt><dd id="employee-profile-national-id-issue-date"></dd></div>
+                        <div><dt>Nơi cấp CCCD</dt><dd id="employee-profile-national-id-issue-place"></dd></div>
+                        <div><dt>Số điện thoại khẩn cấp</dt><dd id="employee-profile-emergency-phone"></dd></div>
+                    </dl>
+                    <p class="employee-profile-unlinked-note" id="employee-profile-sensitive-unlinked" hidden>Nhân viên chưa được liên kết với tài khoản LumiCine. Không thể lưu các trường này vào lumicine_users.</p>
+                    <form class="employee-profile-sensitive-form" id="employee-profile-sensitive-form" hidden>
+                        <div class="employee-profile-edit-grid">
+                            <label>Email công việc<input name="workEmail" type="email" maxlength="190"></label>
+                            <label>Giới tính
+                                <select name="gender">
+                                    <option value="">Chưa cập nhật</option>
+                                    <option value="male">Nam</option>
+                                    <option value="female">Nữ</option>
+                                    <option value="other">Khác</option>
+                                    <option value="prefer_not_to_say">Không muốn nêu</option>
+                                </select>
+                            </label>
+                            <label>Địa chỉ thường trú<input name="permanentAddress" type="text" maxlength="500"></label>
+                            <label>Địa chỉ hiện tại<input name="currentAddress" type="text" maxlength="500"></label>
+                            <label>Số CCCD<input name="nationalIdNumber" type="text" maxlength="32"></label>
+                            <label>Ngày cấp CCCD<input name="nationalIdIssueDate" type="date"></label>
+                            <label>Nơi cấp CCCD<input name="nationalIdIssuePlace" type="text" maxlength="190"></label>
+                            <label>Số điện thoại khẩn cấp<input name="emergencyPhone" type="tel" maxlength="30"></label>
+                        </div>
+                        <p class="workforce-dialog-feedback" id="employee-profile-sensitive-feedback" role="status" aria-live="polite"></p>
+                        <div class="employee-profile-form-actions"><button class="button button-primary" type="submit" id="save-employee-sensitive-profile">Lưu thông tin cá nhân</button></div>
+                    </form>
+                </section>
+                <section class="employee-profile-panel" data-profile-panel="attendance" hidden>
+                    <div class="employee-profile-metrics" id="employee-profile-attendance-metrics"></div>
+                    <div class="employee-profile-calendar-toolbar">
+                        <button class="button button-light" type="button" data-attendance-period-shift="-1">Kỳ trước</button>
+                        <strong id="employee-profile-attendance-period"></strong>
+                        <button class="button button-light" type="button" data-attendance-period-shift="1">Kỳ sau</button>
+                    </div>
+                    <p class="workforce-dialog-feedback employee-profile-calendar-feedback" id="employee-profile-attendance-feedback" role="status" aria-live="polite"></p>
+                    <div id="employee-profile-attendance-calendar"></div>
+                </section>
+                <section class="employee-profile-panel" data-profile-panel="leave" hidden>
+                    <div class="employee-profile-metrics" id="employee-profile-leave-metrics"></div>
+                    <div class="employee-profile-table-wrap"><table class="employee-profile-table"><thead><tr><th>Thời gian</th><th>Loại nghỉ</th><th>Lý do</th><th>Người duyệt</th><th>Trạng thái</th></tr></thead><tbody id="employee-profile-leave-rows"></tbody></table></div>
+                </section>
+                <section class="employee-profile-panel" data-profile-panel="overtime" hidden>
+                    <div class="employee-profile-metrics" id="employee-profile-overtime-metrics"></div>
+                    <div class="employee-profile-table-wrap"><table class="employee-profile-table"><thead><tr><th>Thời gian</th><th>Lý do</th><th>Người duyệt</th><th>Trạng thái</th></tr></thead><tbody id="employee-profile-overtime-rows"></tbody></table></div>
+                </section>
+                <section class="employee-profile-panel" data-profile-panel="contracts" hidden>
+                    <div class="employee-profile-table-wrap"><table class="employee-profile-table"><thead><tr><th>Số / loại hợp đồng</th><th>Bắt đầu</th><th>Kết thúc</th><th>Trạng thái</th></tr></thead><tbody id="employee-profile-contract-rows"></tbody></table></div>
+                </section>
+            </div>
+            <footer class="dialog-actions">
+                <button class="button button-light" type="button" data-close-employee-profile>Quay lại danh sách</button>
+                <button class="button button-primary" type="button" id="employee-profile-edit" hidden><i class="bi bi-pencil"></i> Chỉnh sửa hồ sơ</button>
+            </footer>
         </div>
     </dialog>
     <dialog class="holiday-dialog workforce-dialog" id="department-dialog">
@@ -721,6 +826,33 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
         </form>
     </dialog>
 <?php endif; ?>
+<?php if ($section === 'attendance'): ?>
+    <dialog class="holiday-dialog attendance-detail-dialog" id="attendance-employee-dialog" aria-labelledby="attendance-employee-title">
+        <div class="holiday-dialog-content">
+            <header class="dialog-heading">
+                <div>
+                    <span class="page-kicker"><span></span> HỒ SƠ CHẤM CÔNG</span>
+                    <h2 id="attendance-employee-title">Chi tiết chấm công</h2>
+                    <p id="attendance-employee-subtitle"></p>
+                </div>
+                <button class="dialog-close" type="button" data-close-attendance-detail aria-label="Đóng"><i class="bi bi-x-lg"></i></button>
+            </header>
+            <div class="attendance-detail-content" id="attendance-employee-detail"></div>
+            <footer class="attendance-detail-actions">
+                <span><i class="bi bi-info-circle" aria-hidden="true"></i> Dữ liệu database · <span id="attendance-detail-period"></span></span>
+                <button class="button button-primary" type="button" data-close-attendance-detail>Đóng</button>
+            </footer>
+        </div>
+    </dialog>
+    <script id="admin-attendance-detail-data" type="application/json"><?= json_encode($employees, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+    <script>
+        window.hrmAdminAttendanceConfig = {
+            month: <?= (int) $attendanceMonth ?>,
+            year: <?= (int) $attendanceYear ?>,
+            payrollStartDay: <?= (int) $attendancePayrollStartDay ?>
+        };
+    </script>
+<?php endif; ?>
 <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container" aria-live="polite"></div>
 <?php require PATH_VIEW . 'api-config.php'; ?>
 <script>window.lumiCinePermissions = <?= json_encode(array_values($permissionCodes), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
@@ -746,6 +878,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
 <?php elseif ($isRecruitment): ?>
     <script src="assets/js/recruitment.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/recruitment.js') ?>" defer></script>
 <?php elseif ($section === 'employees'): ?>
+    <script src="assets/js/attendance-calendar.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/attendance-calendar.js') ?>" defer></script>
     <script src="assets/js/workforce-management.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/workforce-management.js') ?>" defer></script>
 <?php elseif ($section === 'accounts'): ?>
     <script src="assets/js/employee-accounts.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/employee-accounts.js') ?>" defer></script>

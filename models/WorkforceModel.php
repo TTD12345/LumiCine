@@ -98,6 +98,25 @@ class WorkforceModel extends BaseModel
         $count->execute($parameters);
         $total = (int) $count->fetchColumn();
         $offset = ($page - 1) * $perPage;
+        $statsParameters = [];
+        $statsWhere = '1=1';
+        if ($departmentIds !== null || $employeeIds !== null) {
+            $statsWhere = substr($this->employeeScopeClause(
+                'e',
+                $departmentIds ?? [],
+                $employeeIds ?? [],
+                $statsParameters
+            ), 5);
+        }
+        $statsStatement = $this->pdo->prepare(
+            'SELECT COUNT(*) AS total,
+                    SUM(CASE WHEN e.status = 1 AND (e.termination_date IS NULL OR e.termination_date > CURDATE()) THEN 1 ELSE 0 END) AS active_count,
+                    SUM(CASE WHEN e.status <> 1 OR (e.termination_date IS NOT NULL AND e.termination_date <= CURDATE()) THEN 1 ELSE 0 END) AS inactive_count
+             FROM employees e
+             WHERE ' . $statsWhere
+        );
+        $statsStatement->execute($statsParameters);
+        $stats = $statsStatement->fetch();
         $statement = $this->pdo->prepare(
             'SELECT id, title, message, type, url, entity_type, entity_id,
                     DATE_FORMAT(created_at, \'%Y-%m-%d %H:%i:%s\') AS created_at,
@@ -115,6 +134,11 @@ class WorkforceModel extends BaseModel
             'page' => $page,
             'perPage' => $perPage,
             'pages' => max(1, (int) ceil($total / $perPage)),
+            'stats' => [
+                'total' => (int) ($stats['total'] ?? 0),
+                'active' => (int) ($stats['active_count'] ?? 0),
+                'inactive' => (int) ($stats['inactive_count'] ?? 0),
+            ],
         ];
     }
 
@@ -161,15 +185,21 @@ class WorkforceModel extends BaseModel
     public function employeeProfile(int $employeeId): array
     {
         $statement = $this->pdo->prepare(
-            'SELECT e.employee_code AS employee_code, e.full_name AS name,
+            'SELECT e.id, e.employee_code AS employee_code, e.full_name AS name,
                     COALESCE(e.position_title, \'\') AS position,
                     COALESCE(d.department_name, \'\') AS department,
                     COALESCE(manager.full_name, \'\') AS manager_name,
-                    p.birth_date, p.phone, p.email, p.hire_date
+                    e.department_id, e.manager_employee_id, e.employee_type,
+                    e.status, e.termination_date,
+                    u.birth_date, u.phone, u.email, u.hire_date, u.avatar_path,
+                    u.work_email, u.gender, u.permanent_address, u.current_address,
+                    u.national_id_number, u.national_id_issue_date,
+                    u.national_id_issue_place, u.emergency_phone,
+                    (u.id IS NOT NULL) AS account_linked
              FROM employees e
              LEFT JOIN departments d ON d.id = e.department_id
              LEFT JOIN employees manager ON manager.id = e.manager_employee_id
-             LEFT JOIN lumicine_employee_profiles p ON p.employee_id = e.id
+             LEFT JOIN lumicine_users u ON u.employee_id = e.id
              WHERE e.id = :employee_id
              LIMIT 1'
         );
@@ -180,6 +210,175 @@ class WorkforceModel extends BaseModel
         }
 
         return $profile;
+    }
+
+    public function employeeProfileDetails(
+        int $employeeId,
+        ?int $month = null,
+        ?int $year = null
+    ): array
+    {
+        $profile = $this->employeeProfile($employeeId);
+        if (($month === null) !== ($year === null)) {
+            throw new InvalidArgumentException('Tháng bảng công không hợp lệ.');
+        }
+        $month = $month ?? (int) date('n');
+        $year = $year ?? (int) date('Y');
+        $timesheet = $this->employeeTimesheet(
+            $employeeId,
+            $month,
+            $year,
+            $this->payrollStartDay()
+        );
+
+        $attendanceCounts = [
+            'scheduled' => count($timesheet['records']),
+            'worked' => 0,
+            'late' => 0,
+            'early' => 0,
+            'leave' => 0,
+            'absent' => 0,
+            'incomplete' => 0,
+        ];
+        foreach ($timesheet['records'] as $record) {
+            if (($record['status'] ?? '') === 'leave') {
+                $attendanceCounts['leave']++;
+            } elseif (($record['status'] ?? '') === 'absent') {
+                $attendanceCounts['absent']++;
+            } elseif (($record['status'] ?? '') === 'incomplete') {
+                $attendanceCounts['incomplete']++;
+            }
+            if (($record['status'] ?? '') === 'late') {
+                $attendanceCounts['late']++;
+            }
+            if (($record['status'] ?? '') === 'early') {
+                $attendanceCounts['early']++;
+            }
+            if (!empty($record['check_in']) && !empty($record['check_out'])) {
+                $attendanceCounts['worked']++;
+            }
+        }
+
+        $leaveRequests = $this->leaveRequests($employeeId);
+        $approvedLeaveUsed = 0;
+        $yearStart = sprintf('%04d-01-01', $year);
+        $yearEnd = sprintf('%04d-12-31', $year);
+        foreach ($leaveRequests as $request) {
+            if (($request['status'] ?? '') !== 'approved'
+                || ($request['leave_type'] ?? '') !== 'PHEP_NAM') {
+                continue;
+            }
+            $start = substr((string) $request['start'], 0, 10);
+            $end = substr((string) $request['end'], 0, 10);
+            $overlapStart = max($start, $yearStart);
+            $overlapEnd = min($end, $yearEnd);
+            if ($overlapStart <= $overlapEnd) {
+                $approvedLeaveUsed += (int) (
+                    (strtotime($overlapEnd) - strtotime($overlapStart)) / 86400
+                ) + 1;
+            }
+        }
+
+        return [
+            'profile' => $profile,
+            'attendance' => [
+                'summary' => $attendanceCounts,
+                'records' => $timesheet['records'],
+                'period' => $timesheet['period'],
+                'overtime_minutes' => (int) $timesheet['summary']['overtime_minutes'],
+            ],
+            'leave' => [
+                'allocated' => null,
+                'used' => $approvedLeaveUsed,
+                'remaining' => null,
+                'history' => $leaveRequests,
+            ],
+            'overtime' => [
+                'approved_minutes' => (int) $timesheet['summary']['overtime_minutes'],
+                'history' => $this->overtimeRequests($employeeId),
+            ],
+        ];
+    }
+
+    public function saveEmployeeAccountProfile(int $employeeId, array $data): void
+    {
+        $fields = [
+            'workEmail' => 190,
+            'gender' => 32,
+            'permanentAddress' => 500,
+            'currentAddress' => 500,
+            'nationalIdNumber' => 32,
+            'nationalIdIssuePlace' => 190,
+            'emergencyPhone' => 30,
+        ];
+        $values = [];
+        foreach ($fields as $key => $maxLength) {
+            $value = $data[$key] ?? null;
+            if (!is_string($value)) {
+                throw new InvalidArgumentException('Thông tin hồ sơ cá nhân không hợp lệ.');
+            }
+            $value = trim($value);
+            if (lumicineUtf8Length($value) > $maxLength) {
+                throw new InvalidArgumentException('Một hoặc nhiều thông tin hồ sơ vượt quá độ dài cho phép.');
+            }
+            $values[$key] = $value === '' ? null : $value;
+        }
+
+        if ($values['workEmail'] !== null && filter_var($values['workEmail'], FILTER_VALIDATE_EMAIL) === false) {
+            throw new InvalidArgumentException('Email công việc không hợp lệ.');
+        }
+        if ($values['gender'] !== null
+            && !in_array($values['gender'], ['male', 'female', 'other', 'prefer_not_to_say'], true)) {
+            throw new InvalidArgumentException('Giới tính không hợp lệ.');
+        }
+        if ($values['emergencyPhone'] !== null
+            && preg_match('/^[0-9+().\\s-]+$/', $values['emergencyPhone']) !== 1) {
+            throw new InvalidArgumentException('Số điện thoại khẩn cấp không hợp lệ.');
+        }
+
+        $issueDate = $data['nationalIdIssueDate'] ?? null;
+        if (!is_string($issueDate)) {
+            throw new InvalidArgumentException('Ngày cấp CCCD không hợp lệ.');
+        }
+        $issueDate = trim($issueDate);
+        if ($issueDate !== '') {
+            $this->validateDate($issueDate);
+        }
+
+        $account = $this->pdo->prepare(
+            'SELECT id FROM lumicine_users WHERE employee_id = :employee_id LIMIT 1'
+        );
+        $account->execute(['employee_id' => $employeeId]);
+        if ($account->fetchColumn() === false) {
+            throw new InvalidArgumentException(
+                'Nhân viên chưa được liên kết với tài khoản; không thể lưu thông tin vào lumicine_users.'
+            );
+        }
+
+        $statement = $this->pdo->prepare(
+            'UPDATE lumicine_users
+             SET work_email = :work_email,
+                 gender = :gender,
+                 permanent_address = :permanent_address,
+                 current_address = :current_address,
+                 national_id_number = :national_id_number,
+                 national_id_issue_date = :national_id_issue_date,
+                 national_id_issue_place = :national_id_issue_place,
+                 emergency_phone = :emergency_phone,
+                 profile_updated_at = CURRENT_TIMESTAMP
+             WHERE employee_id = :employee_id'
+        );
+        $statement->execute([
+            'work_email' => $values['workEmail'],
+            'gender' => $values['gender'],
+            'permanent_address' => $values['permanentAddress'],
+            'current_address' => $values['currentAddress'],
+            'national_id_number' => $values['nationalIdNumber'],
+            'national_id_issue_date' => $issueDate !== '' ? $issueDate : null,
+            'national_id_issue_place' => $values['nationalIdIssuePlace'],
+            'emergency_phone' => $values['emergencyPhone'],
+            'employee_id' => $employeeId,
+        ]);
     }
 
     public function saveEmployeeProfile(int $employeeId, string $phone, string $email): void
@@ -196,15 +395,26 @@ class WorkforceModel extends BaseModel
         }
 
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_employee_profiles (employee_id, phone, email)
-             VALUES (:employee_id, :phone, :email)
-             ON DUPLICATE KEY UPDATE phone = VALUES(phone), email = VALUES(email)'
+            'UPDATE lumicine_users
+             SET phone = :phone, email = :email, profile_updated_at = CURRENT_TIMESTAMP
+             WHERE employee_id = :employee_id'
         );
         $statement->execute([
             'employee_id' => $employeeId,
             'phone' => $phone !== '' ? $phone : null,
             'email' => $email !== '' ? $email : null,
         ]);
+        if ($statement->rowCount() === 0) {
+            $account = $this->pdo->prepare(
+                'SELECT 1 FROM lumicine_users WHERE employee_id = :employee_id LIMIT 1'
+            );
+            $account->execute(['employee_id' => $employeeId]);
+            if ($account->fetchColumn() === false) {
+                throw new InvalidArgumentException(
+                    'Nhân viên chưa được liên kết với tài khoản để lưu hồ sơ cá nhân.'
+                );
+            }
+        }
     }
 
     public function employeeTimesheet(int $employeeId, int $month, int $year, int $periodStartDay = 1): array
@@ -503,10 +713,15 @@ class WorkforceModel extends BaseModel
                     e.manager_employee_id AS manager_employee_id,
                     e.department_id AS department_id,
                     COALESCE(d.department_name, \'\') AS department,
+                    COALESCE(u.phone, \'\') AS phone,
+                    COALESCE(u.email, \'\') AS email,
+                    u.hire_date AS hire_date,
+                    u.avatar_path AS avatar_path,
                     e.termination_date AS termination_date,
                     (e.status = 1 AND (e.termination_date IS NULL OR e.termination_date > CURDATE())) AS active
              FROM employees e
              LEFT JOIN departments d ON d.id = e.department_id
+             LEFT JOIN lumicine_users u ON u.employee_id = e.id
              WHERE 1=1';
         $parameters = [];
         if ($departmentIds !== null || $employeeIds !== null) {
@@ -517,6 +732,104 @@ class WorkforceModel extends BaseModel
         $statement->execute($parameters);
 
         return $statement->fetchAll();
+    }
+
+    public function searchManagedEmployees(
+        ?array $departmentIds,
+        ?array $employeeIds,
+        array $filters
+    ): array {
+        $search = trim((string) ($filters['search'] ?? ''));
+        $departmentId = $filters['departmentId'] ?? null;
+        $position = trim((string) ($filters['position'] ?? ''));
+        $status = (string) ($filters['status'] ?? 'all');
+        $page = max(1, (int) ($filters['page'] ?? 1));
+        $perPage = min(100, max(1, (int) ($filters['perPage'] ?? 20)));
+
+        if (lumicineUtf8Length($search) > 100 || lumicineUtf8Length($position) > 100) {
+            throw new InvalidArgumentException('Từ khóa lọc nhân viên quá dài.');
+        }
+        if (!in_array($status, ['all', 'active', 'inactive'], true)) {
+            throw new InvalidArgumentException('Trạng thái nhân viên không hợp lệ.');
+        }
+        if ($departmentId !== null && $departmentId !== '') {
+            $departmentId = filter_var($departmentId, FILTER_VALIDATE_INT);
+            if ($departmentId === false || $departmentId < 1) {
+                throw new InvalidArgumentException('Phòng ban không hợp lệ.');
+            }
+        } else {
+            $departmentId = null;
+        }
+
+        $conditions = ['1=1'];
+        $parameters = [];
+        if ($departmentIds !== null || $employeeIds !== null) {
+            $scopeClause = $this->employeeScopeClause(
+                'e',
+                $departmentIds ?? [],
+                $employeeIds ?? [],
+                $parameters
+            );
+            $conditions[] = substr($scopeClause, 5);
+        }
+        if ($departmentId !== null) {
+            $conditions[] = 'e.department_id = :filter_department_id';
+            $parameters['filter_department_id'] = $departmentId;
+        }
+        if ($search !== '') {
+            $conditions[] = '(e.employee_code LIKE :search_code OR e.full_name LIKE :search_name OR COALESCE(u.email, \'\') LIKE :search_email)';
+            $parameters['search_code'] = '%' . $search . '%';
+            $parameters['search_name'] = '%' . $search . '%';
+            $parameters['search_email'] = '%' . $search . '%';
+        }
+        if ($position !== '') {
+            $conditions[] = 'COALESCE(e.position_title, \'\') = :filter_position';
+            $parameters['filter_position'] = $position;
+        }
+        if ($status === 'active') {
+            $conditions[] = '(e.status = 1 AND (e.termination_date IS NULL OR e.termination_date > CURDATE()))';
+        } elseif ($status === 'inactive') {
+            $conditions[] = '(e.status <> 1 OR (e.termination_date IS NOT NULL AND e.termination_date <= CURDATE()))';
+        }
+
+        $where = implode(' AND ', $conditions);
+        $count = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM employees e
+             LEFT JOIN lumicine_users u ON u.employee_id = e.id
+             WHERE ' . $where
+        );
+        $count->execute($parameters);
+        $total = (int) $count->fetchColumn();
+        $offset = ($page - 1) * $perPage;
+        $statement = $this->pdo->prepare(
+            'SELECT e.id, e.employee_code AS code, e.full_name AS name,
+                    COALESCE(e.position_title, \'\') AS position,
+                    e.employee_type AS employee_type,
+                    e.manager_employee_id AS manager_employee_id,
+                    e.department_id AS department_id,
+                    COALESCE(d.department_name, \'\') AS department,
+                    COALESCE(u.phone, \'\') AS phone,
+                    COALESCE(u.email, \'\') AS email,
+                    u.hire_date AS hire_date,
+                    u.avatar_path AS avatar_path,
+                    e.termination_date AS termination_date,
+                    (e.status = 1 AND (e.termination_date IS NULL OR e.termination_date > CURDATE())) AS active
+             FROM employees e
+             LEFT JOIN departments d ON d.id = e.department_id
+             LEFT JOIN lumicine_users u ON u.employee_id = e.id
+             WHERE ' . $where . '
+             ORDER BY e.status DESC, e.employee_code ASC
+             LIMIT ' . $perPage . ' OFFSET ' . $offset
+        );
+        $statement->execute($parameters);
+
+        return [
+            'employees' => $statement->fetchAll(),
+            'total' => $total,
+            'page' => $page,
+            'perPage' => $perPage,
+            'pages' => max(1, (int) ceil($total / $perPage)),
+        ];
     }
 
     public function listDepartments(?array $departmentIds = null): array

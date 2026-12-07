@@ -62,7 +62,19 @@ Get-Content -Raw .\database\migrations\2026-12-02-align-rbac-workflows.sql |
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 Get-Content -Raw .\database\migrations\2026-12-04-expand-notification-center.sql |
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
+Get-Content -Raw .\database\migrations\2026-12-07-add-employee-account-profile-fields.sql |
+    & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
+Get-Content -Raw .\database\migrations\2026-12-07-add-employee-phone-to-users.sql |
+    & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
+Get-Content -Raw .\database\migrations\2026-12-07-merge-employee-profile-into-users.sql |
+    & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 ```
+
+Migration ngày 07/12/2026 bổ sung email công việc, giới tính, địa chỉ, CCCD và số điện thoại khẩn cấp vào `lumicine_users`. Hồ sơ chi tiết lấy thông tin tài khoản qua `lumicine_users.employee_id`; HR và giám đốc được cấp `employees.sensitive.view`, còn người dùng chỉ được xem dữ liệu nhạy cảm của tài khoản gắn với chính hồ sơ mình. HR/giám đốc có thể nhập và lưu dữ liệu ở tab **Cá nhân** trong hồ sơ chi tiết; thao tác yêu cầu quyền `employees.manage` cùng `employees.sensitive.view`. Các trường mới để `NULL` cho dữ liệu cũ; nhân viên cần được liên kết với tài khoản để lưu vào `lumicine_users`.
+
+Migration `2026-12-07-add-employee-phone-to-users.sql` thêm `lumicine_users.phone` và sao chép số điện thoại hiện có từ `lumicine_employee_profiles.phone` cho các tài khoản đã liên kết.
+
+Migration `2026-12-07-merge-employee-profile-into-users.sql` chuyển ngày sinh, email cá nhân, ngày vào làm và ảnh đại diện sang `lumicine_users`, rồi gỡ bảng `lumicine_employee_profiles` khi mọi hồ sơ đều đã được liên kết. Nếu còn hồ sơ chưa liên kết, migration giữ lại bảng cũ để tránh mất dữ liệu; cần liên kết hoặc xử lý các hồ sơ đó trước khi gỡ bảng thủ công. Sau khi gộp, thông tin profile và tài khoản được lưu chung trong `lumicine_users`.
 
 Các migration thêm `lumicine_users.employee_code`, `phan_ca.dia_diem`, bảng lịch nghỉ `lumicine_holidays` và cấu hình `lumicine_settings` (mặc định ngày bắt đầu kỳ lương là 10). Migration mật khẩu đánh dấu các tài khoản nhân viên hiện có cần đổi mật khẩu một lần; chạy lại migration không đặt lại trạng thái này. Nếu MySQL không nằm ở đường dẫn trên, dùng đường dẫn `mysql.exe` tương ứng với cài đặt của bạn.
 

@@ -283,6 +283,9 @@ class HomeController
         $payrollStartDay = $section === 'settings' && in_array('settings.manage', $permissionCodes, true)
             ? $workforce->payrollStartDay()
             : null;
+        $attendancePayrollStartDay = $section === 'attendance'
+            ? $workforce->payrollStartDay()
+            : null;
         $attendanceMonth = (int) date('n');
         $attendanceYear = (int) date('Y');
         if (in_array($section, ['attendance', 'overview'], true)) {

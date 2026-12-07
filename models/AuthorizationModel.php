@@ -8,6 +8,13 @@ class AuthorizationModel extends BaseModel
 
     public function hasPermission(int $userId, string $permissionCode): bool
     {
+        $effectivePermissionCode = match ($permissionCode) {
+            'employee.view_all' => 'employees.view',
+            'employee.view_department' => 'employees.view',
+            'employee.view_own' => 'employees.view',
+            default => $permissionCode,
+        };
+
         $statement = $this->pdo->prepare(
             'SELECT
                 EXISTS (
@@ -29,20 +36,33 @@ class AuthorizationModel extends BaseModel
                 EXISTS (
                     SELECT 1
                     FROM lumicine_users u
-                    JOIN lumicine_roles r ON r.code = u.role AND r.is_active = 1
+                    JOIN lumicine_roles r
+                      ON r.code = u.role
+                     AND r.is_active = 1
                     JOIN lumicine_role_permissions rp ON rp.role_id = r.id
                     JOIN lumicine_permissions p ON p.id = rp.permission_id
                     WHERE u.id = :primary_user_id
                       AND p.code = :primary_code
+                )
+                OR EXISTS (
+                    SELECT 1
+                    FROM lumicine_user_roles ur
+                    JOIN lumicine_roles r ON r.id = ur.role_id AND r.is_active = 1
+                    JOIN lumicine_role_permissions rp ON rp.role_id = r.id
+                    JOIN lumicine_permissions p ON p.id = rp.permission_id
+                    WHERE ur.user_id = :secondary_user_id
+                      AND p.code = :secondary_code
                 ) AS role_granted'
         );
         $statement->execute([
             'deny_user_id' => $userId,
-            'deny_code' => $permissionCode,
+            'deny_code' => $effectivePermissionCode,
             'grant_user_id' => $userId,
-            'grant_code' => $permissionCode,
+            'grant_code' => $effectivePermissionCode,
             'primary_user_id' => $userId,
-            'primary_code' => $permissionCode,
+            'primary_code' => $effectivePermissionCode,
+            'secondary_user_id' => $userId,
+            'secondary_code' => $effectivePermissionCode,
         ]);
         $result = $statement->fetch();
 
@@ -67,6 +87,14 @@ class AuthorizationModel extends BaseModel
                  )
                  OR EXISTS (
                      SELECT 1
+                     FROM lumicine_user_roles ur
+                     JOIN lumicine_roles r ON r.id = ur.role_id AND r.is_active = 1
+                     JOIN lumicine_role_permissions rp ON rp.role_id = r.id
+                     WHERE ur.user_id = :secondary_user_id
+                       AND rp.permission_id = p.id
+                 )
+                 OR EXISTS (
+                     SELECT 1
                      FROM lumicine_user_permissions up
                      WHERE up.user_id = :grant_user_id
                        AND up.permission_id = p.id
@@ -82,6 +110,7 @@ class AuthorizationModel extends BaseModel
         );
         $statement->execute([
             'primary_user_id' => $userId,
+            'secondary_user_id' => $userId,
             'grant_user_id' => $userId,
             'deny_user_id' => $userId,
         ]);
@@ -91,16 +120,32 @@ class AuthorizationModel extends BaseModel
 
     public function scopeForUser(int $userId, string $role, ?int $employeeId): array
     {
+        $roles = [$role];
+        $roleStatement = $this->pdo->prepare(
+            'SELECT r.code
+             FROM lumicine_user_roles ur
+             JOIN lumicine_roles r ON r.id = ur.role_id
+             WHERE ur.user_id = :user_id AND r.is_active = 1'
+        );
+        $roleStatement->execute(['user_id' => $userId]);
+        foreach ($roleStatement->fetchAll() as $roleRow) {
+            $roles[] = (string) $roleRow['code'];
+        }
+        $roles = array_values(array_unique($roles));
+
+        $companyScopeRoles = array_values(array_unique(array_merge(
+            self::COMPANY_SCOPE_ROLES,
+            self::VIEW_ONLY_COMPANY_ROLES
+        )));
         $scope = [
-            'company' => in_array($role, self::COMPANY_SCOPE_ROLES, true)
-                || in_array($role, self::VIEW_ONLY_COMPANY_ROLES, true),
-            'view_only' => in_array($role, self::VIEW_ONLY_COMPANY_ROLES, true),
+            'company' => (bool) array_intersect($roles, $companyScopeRoles),
+            'view_only' => (bool) array_intersect($roles, self::VIEW_ONLY_COMPANY_ROLES),
             'department_ids' => [],
             'employee_ids' => [],
             'self_employee_id' => $employeeId,
         ];
 
-        if ($employeeId !== null && in_array($role, self::DEPARTMENT_SCOPE_ROLES, true)) {
+        if ($employeeId !== null && array_intersect($roles, self::DEPARTMENT_SCOPE_ROLES) !== []) {
             $departmentId = $this->departmentIdForEmployee($employeeId);
             if ($departmentId !== null) {
                 $scope['department_ids'][] = $departmentId;
@@ -262,11 +307,22 @@ class AuthorizationModel extends BaseModel
                AND role IN (\'director\', \'hr\', \'chairman\', \'accountant\')
              UNION
              SELECT 1
+             FROM lumicine_user_roles ur
+             JOIN lumicine_roles r ON r.id = ur.role_id
+             WHERE ur.user_id = :multi_role_user_id
+               AND r.is_active = 1
+               AND r.code IN (\'director\', \'hr\', \'chairman\', \'accountant\')
+             UNION
+             SELECT 1
              FROM lumicine_management_scopes
              WHERE user_id = :scope_user_id AND scope_type = \'company\'
              LIMIT 1'
         );
-        $statement->execute(['user_id' => $userId, 'scope_user_id' => $userId]);
+        $statement->execute([
+            'user_id' => $userId,
+            'multi_role_user_id' => $userId,
+            'scope_user_id' => $userId,
+        ]);
 
         return $statement->fetchColumn() !== false;
     }
