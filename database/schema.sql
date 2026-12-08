@@ -27,6 +27,26 @@ CREATE TABLE IF NOT EXISTS lumicine_users (
     UNIQUE KEY lumicine_users_employee_code_unique (employee_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS lumicine_face_profiles (
+    employee_id INT NOT NULL,
+    face_descriptor JSON NOT NULL,
+    enrolled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (employee_id),
+    CONSTRAINT fk_lumicine_face_profile_employee
+        FOREIGN KEY (employee_id) REFERENCES nhan_vien(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS lumicine_account_face_profiles (
+    account_id BIGINT UNSIGNED NOT NULL,
+    face_descriptor JSON NOT NULL,
+    enrolled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (account_id),
+    CONSTRAINT fk_lumicine_account_face_profile_user
+        FOREIGN KEY (account_id) REFERENCES lumicine_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS lumicine_attendance (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id BIGINT UNSIGNED NOT NULL,

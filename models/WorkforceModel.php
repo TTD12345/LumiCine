@@ -2137,16 +2137,44 @@ class WorkforceModel extends BaseModel
         return $statement->fetchAll();
     }
 
-    public function faceProfileStatus(int $employeeId): array
+    public function faceProfileStatus(int $accountId, ?int $employeeId = null): array
     {
         $statement = $this->pdo->prepare(
             'SELECT enrolled_at, updated_at
-             FROM lumicine_face_profiles
-             WHERE employee_id = :employee_id
+             FROM lumicine_account_face_profiles
+             WHERE account_id = :account_id
              LIMIT 1'
         );
-        $statement->execute(['employee_id' => $employeeId]);
+        $statement->execute(['account_id' => $accountId]);
         $profile = $statement->fetch();
+
+        if ($profile === false && $employeeId !== null) {
+            $legacyStatement = $this->pdo->prepare(
+                'SELECT face_descriptor, enrolled_at, updated_at
+                 FROM lumicine_face_profiles
+                 WHERE employee_id = :employee_id
+                 LIMIT 1'
+            );
+            $legacyStatement->execute(['employee_id' => $employeeId]);
+            $legacyProfile = $legacyStatement->fetch();
+            if ($legacyProfile !== false) {
+                $copyStatement = $this->pdo->prepare(
+                    'INSERT INTO lumicine_account_face_profiles
+                        (account_id, face_descriptor, enrolled_at, updated_at)
+                     VALUES (:account_id, :face_descriptor, :enrolled_at, :updated_at)
+                     ON DUPLICATE KEY UPDATE
+                        face_descriptor = VALUES(face_descriptor),
+                        updated_at = VALUES(updated_at)'
+                );
+                $copyStatement->execute([
+                    'account_id' => $accountId,
+                    'face_descriptor' => $legacyProfile['face_descriptor'],
+                    'enrolled_at' => $legacyProfile['enrolled_at'],
+                    'updated_at' => $legacyProfile['updated_at'],
+                ]);
+                $profile = $legacyProfile;
+            }
+        }
 
         return [
             'enrolled' => $profile !== false,
@@ -2195,34 +2223,102 @@ class WorkforceModel extends BaseModel
         return $normalized;
     }
 
-    public function enrollFace(int $employeeId, array $descriptors): void
+    public function enrollFace(int $accountId, array $descriptors): void
     {
         $descriptors = $this->normalizeFaceDescriptors($descriptors);
-        $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_face_profiles (employee_id, face_descriptor)
-             VALUES (:employee_id, :descriptor)
-             ON DUPLICATE KEY UPDATE
-                 face_descriptor = VALUES(face_descriptor)'
-        );
-        $statement->execute([
-            'employee_id' => $employeeId,
-            'descriptor' => json_encode($descriptors, JSON_UNESCAPED_UNICODE),
-        ]);
+        $lockStatement = $this->pdo->query("SELECT GET_LOCK('lumicine_face_profile_enrollment', 10)");
+        if ((int) $lockStatement->fetchColumn() !== 1) {
+            throw new RuntimeException('Không thể xác thực đăng ký khuôn mặt lúc này. Vui lòng thử lại.');
+        }
+
+        try {
+            $statement = $this->pdo->prepare(
+                'SELECT account_id, face_descriptor
+                 FROM lumicine_account_face_profiles
+                 WHERE account_id <> :account_id'
+            );
+            $statement->execute(['account_id' => $accountId]);
+            while ($profile = $statement->fetch()) {
+                $savedDescriptors = json_decode((string) $profile['face_descriptor'], true);
+                if (!is_array($savedDescriptors)) {
+                    throw new RuntimeException('Dữ liệu khuôn mặt đã đăng ký không hợp lệ.');
+                }
+                $savedTemplates = $this->normalizeFaceDescriptors($savedDescriptors);
+                foreach ($descriptors as $descriptor) {
+                    if ($this->faceDescriptorsMatch($descriptor, $savedTemplates)) {
+                        throw new InvalidArgumentException(
+                            'Khuôn mặt này đã được đăng ký cho một tài khoản khác.'
+                        );
+                    }
+                }
+            }
+
+            $insertStatement = $this->pdo->prepare(
+                'INSERT INTO lumicine_account_face_profiles (account_id, face_descriptor)
+                 VALUES (:account_id, :descriptor)
+                 ON DUPLICATE KEY UPDATE
+                     face_descriptor = VALUES(face_descriptor)'
+            );
+            $insertStatement->execute([
+                'account_id' => $accountId,
+                'descriptor' => json_encode($descriptors, JSON_UNESCAPED_UNICODE),
+            ]);
+        } finally {
+            $this->pdo->query("SELECT RELEASE_LOCK('lumicine_face_profile_enrollment')");
+        }
     }
 
-    public function verifyFace(int $employeeId, array $descriptor): bool
+    private function faceDescriptorsMatch(array $descriptor, array $templates): bool
+    {
+        foreach ($templates as $template) {
+            $distance = 0.0;
+            foreach ($descriptor as $index => $value) {
+                $difference = $value - $template[$index];
+                $distance += $difference * $difference;
+            }
+            if (sqrt($distance) <= 0.45) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function verifyFace(int $accountId, array $descriptor, ?int $employeeId = null): bool
     {
         $descriptor = $this->validateFaceDescriptor($descriptor);
         $statement = $this->pdo->prepare(
             'SELECT face_descriptor
-             FROM lumicine_face_profiles
-             WHERE employee_id = :employee_id
+             FROM lumicine_account_face_profiles
+             WHERE account_id = :account_id
              LIMIT 1'
         );
-        $statement->execute(['employee_id' => $employeeId]);
+        $statement->execute(['account_id' => $accountId]);
         $profile = $statement->fetch();
         if ($profile === false) {
-            throw new InvalidArgumentException('Bạn chưa đăng ký khuôn mặt.');
+            if ($employeeId === null) {
+                throw new InvalidArgumentException('Bạn chưa đăng ký khuôn mặt.');
+            }
+            $legacyStatement = $this->pdo->prepare(
+                'SELECT face_descriptor
+                 FROM lumicine_face_profiles
+                 WHERE employee_id = :employee_id
+                 LIMIT 1'
+            );
+            $legacyStatement->execute(['employee_id' => $employeeId]);
+            $profile = $legacyStatement->fetch();
+            if ($profile === false) {
+                throw new InvalidArgumentException('Bạn chưa đăng ký khuôn mặt.');
+            }
+            $copyStatement = $this->pdo->prepare(
+                'INSERT INTO lumicine_account_face_profiles (account_id, face_descriptor)
+                 VALUES (:account_id, :face_descriptor)
+                 ON DUPLICATE KEY UPDATE face_descriptor = VALUES(face_descriptor)'
+            );
+            $copyStatement->execute([
+                'account_id' => $accountId,
+                'face_descriptor' => $profile['face_descriptor'],
+            ]);
         }
 
         $savedDescriptor = json_decode((string) $profile['face_descriptor'], true);
@@ -2231,17 +2327,8 @@ class WorkforceModel extends BaseModel
         }
 
         $savedDescriptors = $this->normalizeFaceDescriptors($savedDescriptor);
-        $minimumDistance = INF;
-        foreach ($savedDescriptors as $savedTemplate) {
-            $distance = 0.0;
-            foreach ($descriptor as $index => $value) {
-                $difference = $value - $savedTemplate[$index];
-                $distance += $difference * $difference;
-            }
-            $minimumDistance = min($minimumDistance, sqrt($distance));
-        }
 
-        return $minimumDistance <= 0.45;
+        return $this->faceDescriptorsMatch($descriptor, $savedDescriptors);
     }
 
     public function punch(int $employeeId, string $date): array
