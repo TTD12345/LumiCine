@@ -9,6 +9,8 @@
     const employeeInput = document.getElementById('account-employee');
     const usernameInput = document.getElementById('account-username');
     const passwordInput = document.getElementById('account-password');
+    const roleCheckboxes = Array.from(form.querySelectorAll('[data-account-role]'));
+    const scopeRoleInput = document.getElementById('account-scope-role');
     const title = document.getElementById('employee-account-dialog-title');
     const feedback = document.getElementById('employee-account-dialog-feedback');
     const pageFeedback = document.getElementById('employee-accounts-feedback');
@@ -21,6 +23,23 @@
         element.dataset.state = state;
     };
 
+    const refreshScopeRoleOptions = (preferredRole = '') => {
+        if (!scopeRoleInput) return;
+
+        const selectedRoles = roleCheckboxes
+            .filter((checkbox) => checkbox.checked)
+            .map((checkbox) => checkbox.value);
+        Array.from(scopeRoleInput.options).forEach((option) => {
+            if (option.value) option.disabled = !selectedRoles.includes(option.value);
+        });
+
+        if (selectedRoles.includes(preferredRole)) {
+            scopeRoleInput.value = preferredRole;
+        } else if (!selectedRoles.includes(scopeRoleInput.value)) {
+            scopeRoleInput.value = selectedRoles[0] || '';
+        }
+    };
+
     const openForCreate = () => {
         form.reset();
         idInput.value = '';
@@ -29,6 +48,9 @@
         employeeInput.required = true;
         passwordInput.required = true;
         passwordInput.setAttribute('minlength', '8');
+        const employeeRole = roleCheckboxes.find((checkbox) => checkbox.value === 'employee');
+        if (employeeRole) employeeRole.checked = true;
+        refreshScopeRoleOptions('employee');
         setFeedback(feedback, '');
         dialog.showModal();
     };
@@ -37,50 +59,11 @@
     document.querySelectorAll('[data-close-account-dialog]').forEach((button) => {
         button.addEventListener('click', closeDialog);
     });
-
-    table.addEventListener('change', (event) => {
-        const roleSelect = event.target.closest('[data-account-role]');
-        if (!roleSelect) return;
-
-        const row = roleSelect.closest('[data-account-row]');
-        const saveRoleButton = row.querySelector('[data-save-account-role]');
-        saveRoleButton.disabled = roleSelect.value === row.dataset.role;
+    roleCheckboxes.forEach((checkbox) => {
+        checkbox.addEventListener('change', () => refreshScopeRoleOptions());
     });
 
     table.addEventListener('click', async (event) => {
-        const saveRoleButton = event.target.closest('[data-save-account-role]');
-        if (saveRoleButton) {
-            const row = saveRoleButton.closest('[data-account-row]');
-            const roleSelect = row.querySelector('[data-account-role]');
-            if (roleSelect.value === row.dataset.role) return;
-
-            const selectedRoleName = roleSelect.selectedOptions[0].textContent;
-            if (!window.confirm(`Đổi vai trò truy cập của "${row.dataset.username}" sang "${selectedRoleName}"? Quyền mới sẽ áp dụng theo chức vụ hệ thống đã chọn.`)) {
-                roleSelect.value = row.dataset.role;
-                saveRoleButton.disabled = true;
-                return;
-            }
-
-            saveRoleButton.disabled = true;
-            setFeedback(pageFeedback, '');
-            try {
-                await window.lumiCineApi('employee-accounts', {
-                    method: 'POST',
-                    body: {
-                        operation: 'role',
-                        id: Number(row.dataset.id),
-                        role: roleSelect.value,
-                    },
-                });
-                window.location.reload();
-            } catch (error) {
-                setFeedback(pageFeedback, error.message, 'error');
-                roleSelect.value = row.dataset.role;
-                saveRoleButton.disabled = true;
-            }
-            return;
-        }
-
         const editButton = event.target.closest('[data-edit-account]');
         if (editButton) {
             const row = editButton.closest('[data-account-row]');
@@ -92,6 +75,11 @@
             employeeInput.required = false;
             passwordInput.required = false;
             passwordInput.removeAttribute('minlength');
+            const selectedRoles = (row.dataset.roles || '').split(',').filter(Boolean);
+            roleCheckboxes.forEach((checkbox) => {
+                checkbox.checked = selectedRoles.includes(checkbox.value);
+            });
+            refreshScopeRoleOptions(row.dataset.role);
             setFeedback(feedback, '');
             dialog.showModal();
             return;
@@ -127,6 +115,12 @@
             username: usernameInput.value,
             password: passwordInput.value,
         };
+        if (roleCheckboxes.length > 0) {
+            body.roles = roleCheckboxes
+                .filter((checkbox) => checkbox.checked)
+                .map((checkbox) => checkbox.value);
+            body.scopeRole = scopeRoleInput.value;
+        }
         if (idInput.value) {
             body.id = Number(idInput.value);
         } else {

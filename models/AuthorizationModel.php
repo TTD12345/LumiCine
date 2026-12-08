@@ -35,23 +35,29 @@ class AuthorizationModel extends BaseModel
                 ) AS explicitly_granted,
                 EXISTS (
                     SELECT 1
-                    FROM lumicine_users u
-                    JOIN lumicine_roles r
-                      ON r.code = u.role
-                     AND r.is_active = 1
-                    JOIN lumicine_role_permissions rp ON rp.role_id = r.id
-                    JOIN lumicine_permissions p ON p.id = rp.permission_id
-                    WHERE u.id = :primary_user_id
-                      AND p.code = :primary_code
-                )
-                OR EXISTS (
-                    SELECT 1
                     FROM lumicine_user_roles ur
                     JOIN lumicine_roles r ON r.id = ur.role_id AND r.is_active = 1
                     JOIN lumicine_role_permissions rp ON rp.role_id = r.id
                     JOIN lumicine_permissions p ON p.id = rp.permission_id
                     WHERE ur.user_id = :secondary_user_id
                       AND p.code = :secondary_code
+                )
+                OR (
+                    NOT EXISTS (
+                        SELECT 1 FROM lumicine_user_roles legacy_roles
+                        WHERE legacy_roles.user_id = :legacy_roles_user_id
+                    )
+                    AND EXISTS (
+                        SELECT 1
+                        FROM lumicine_users u
+                        JOIN lumicine_roles r
+                          ON r.code = u.role
+                         AND r.is_active = 1
+                        JOIN lumicine_role_permissions rp ON rp.role_id = r.id
+                        JOIN lumicine_permissions p ON p.id = rp.permission_id
+                        WHERE u.id = :legacy_user_id
+                          AND p.code = :legacy_code
+                    )
                 ) AS role_granted'
         );
         $statement->execute([
@@ -59,10 +65,11 @@ class AuthorizationModel extends BaseModel
             'deny_code' => $effectivePermissionCode,
             'grant_user_id' => $userId,
             'grant_code' => $effectivePermissionCode,
-            'primary_user_id' => $userId,
-            'primary_code' => $effectivePermissionCode,
             'secondary_user_id' => $userId,
             'secondary_code' => $effectivePermissionCode,
+            'legacy_roles_user_id' => $userId,
+            'legacy_user_id' => $userId,
+            'legacy_code' => $effectivePermissionCode,
         ]);
         $result = $statement->fetch();
 
@@ -79,19 +86,25 @@ class AuthorizationModel extends BaseModel
              WHERE (
                  EXISTS (
                      SELECT 1
-                     FROM lumicine_users u
-                     JOIN lumicine_roles r ON r.code = u.role AND r.is_active = 1
-                     JOIN lumicine_role_permissions rp ON rp.role_id = r.id
-                     WHERE u.id = :primary_user_id
-                       AND rp.permission_id = p.id
-                 )
-                 OR EXISTS (
-                     SELECT 1
                      FROM lumicine_user_roles ur
                      JOIN lumicine_roles r ON r.id = ur.role_id AND r.is_active = 1
                      JOIN lumicine_role_permissions rp ON rp.role_id = r.id
                      WHERE ur.user_id = :secondary_user_id
                        AND rp.permission_id = p.id
+                 )
+                 OR (
+                     NOT EXISTS (
+                         SELECT 1 FROM lumicine_user_roles legacy_roles
+                         WHERE legacy_roles.user_id = :legacy_roles_user_id
+                     )
+                     AND EXISTS (
+                         SELECT 1
+                         FROM lumicine_users u
+                         JOIN lumicine_roles r ON r.code = u.role AND r.is_active = 1
+                         JOIN lumicine_role_permissions rp ON rp.role_id = r.id
+                         WHERE u.id = :legacy_user_id
+                           AND rp.permission_id = p.id
+                     )
                  )
                  OR EXISTS (
                      SELECT 1
@@ -109,8 +122,9 @@ class AuthorizationModel extends BaseModel
              )'
         );
         $statement->execute([
-            'primary_user_id' => $userId,
             'secondary_user_id' => $userId,
+            'legacy_roles_user_id' => $userId,
+            'legacy_user_id' => $userId,
             'grant_user_id' => $userId,
             'deny_user_id' => $userId,
         ]);
@@ -307,20 +321,12 @@ class AuthorizationModel extends BaseModel
                AND role IN (\'director\', \'hr\', \'chairman\', \'accountant\')
              UNION
              SELECT 1
-             FROM lumicine_user_roles ur
-             JOIN lumicine_roles r ON r.id = ur.role_id
-             WHERE ur.user_id = :multi_role_user_id
-               AND r.is_active = 1
-               AND r.code IN (\'director\', \'hr\', \'chairman\', \'accountant\')
-             UNION
-             SELECT 1
              FROM lumicine_management_scopes
              WHERE user_id = :scope_user_id AND scope_type = \'company\'
              LIMIT 1'
         );
         $statement->execute([
             'user_id' => $userId,
-            'multi_role_user_id' => $userId,
             'scope_user_id' => $userId,
         ]);
 
