@@ -167,6 +167,9 @@ h1, h2, p { margin-top: 0; }
 .account-management-feedback { min-height: 15px; margin: 0 19px 10px; color: #718297; font-size: 10px; }
 .account-management-feedback[data-state="error"] { color: #b45b4e; }
 .account-management-feedback[data-state="success"] { color: #438360; }
+.account-role-controls { display: flex; min-width: 140px; flex-direction: column; align-items: flex-start; gap: 6px; }
+.employee-account-role-select { width: 100%; min-height: 34px; border: 1px solid #dfe7ef; border-radius: 7px; background: #fff; padding: 0 8px; color: #40566d; font-size: 10px; }
+.account-role-controls .button { min-height: 30px; }
 .account-password-note { display: flex; align-items: center; gap: 8px; margin: 13px 2px; color: #718297; font-size: 10px; }
 .account-password-note i { color: #347abd; font-size: 14px; }
 .account-dialog .dialog-field { margin-bottom: 13px; }

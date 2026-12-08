@@ -6,11 +6,15 @@ $personalAreaMigration = file_get_contents(__DIR__ . '/../database/migrations/20
 $accountantEmployeeViewMigration = file_get_contents(
     __DIR__ . '/../database/migrations/2026-12-06-grant-accountant-employee-view.sql'
 );
+$chairmanEmployeeManagementMigration = file_get_contents(
+    __DIR__ . '/../database/migrations/2026-12-08-grant-chairman-employee-management.sql'
+);
 if (
     !is_string($baseMigration)
     || !is_string($workflowMigration)
     || !is_string($personalAreaMigration)
     || !is_string($accountantEmployeeViewMigration)
+    || !is_string($chairmanEmployeeManagementMigration)
 ) {
     throw new RuntimeException('Could not read the RBAC migrations.');
 }
@@ -40,6 +44,12 @@ if (
     && strpos($accountantEmployeeViewMigration, "r.code = 'accountant'") !== false
 ) {
     $actual['accountant'][] = 'employees.view';
+}
+if (
+    strpos($chairmanEmployeeManagementMigration, "p.code = 'employees.manage'") !== false
+    && strpos($chairmanEmployeeManagementMigration, "r.code = 'chairman'") !== false
+) {
+    $actual['chairman'][] = 'employees.manage';
 }
 $personalPermissionInsert = substr(
     $personalAreaMigration,
@@ -84,7 +94,7 @@ $expected = [
         'reports.view', 'schedule.rules.manage',
     ],
     'chairman' => [
-        'employees.view', 'departments.view', 'reports.view', 'reports.payroll.view',
+        'employees.view', 'employees.manage', 'departments.view', 'reports.view', 'reports.payroll.view',
         'recruitment.view', 'rewards.view', 'disciplinary.view',
     ],
     'deputy_chairman' => [

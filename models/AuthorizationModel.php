@@ -120,32 +120,32 @@ class AuthorizationModel extends BaseModel
 
     public function scopeForUser(int $userId, string $role, ?int $employeeId): array
     {
-        $roles = [$role];
         $roleStatement = $this->pdo->prepare(
-            'SELECT r.code
-             FROM lumicine_user_roles ur
-             JOIN lumicine_roles r ON r.id = ur.role_id
-             WHERE ur.user_id = :user_id AND r.is_active = 1'
+            'SELECT u.role
+             FROM lumicine_users u
+             WHERE u.id = :user_id
+             LIMIT 1'
         );
         $roleStatement->execute(['user_id' => $userId]);
-        foreach ($roleStatement->fetchAll() as $roleRow) {
-            $roles[] = (string) $roleRow['code'];
+        $primaryRole = $roleStatement->fetchColumn();
+        if (!is_string($primaryRole) || $primaryRole === '') {
+            $primaryRole = $role;
         }
-        $roles = array_values(array_unique($roles));
 
         $companyScopeRoles = array_values(array_unique(array_merge(
             self::COMPANY_SCOPE_ROLES,
             self::VIEW_ONLY_COMPANY_ROLES
         )));
+        // Secondary roles grant permissions, but cannot widen the primary role's data scope.
         $scope = [
-            'company' => (bool) array_intersect($roles, $companyScopeRoles),
-            'view_only' => (bool) array_intersect($roles, self::VIEW_ONLY_COMPANY_ROLES),
+            'company' => in_array($primaryRole, $companyScopeRoles, true),
+            'view_only' => in_array($primaryRole, self::VIEW_ONLY_COMPANY_ROLES, true),
             'department_ids' => [],
             'employee_ids' => [],
             'self_employee_id' => $employeeId,
         ];
 
-        if ($employeeId !== null && array_intersect($roles, self::DEPARTMENT_SCOPE_ROLES) !== []) {
+        if ($employeeId !== null && in_array($primaryRole, self::DEPARTMENT_SCOPE_ROLES, true)) {
             $departmentId = $this->departmentIdForEmployee($employeeId);
             if ($departmentId !== null) {
                 $scope['department_ids'][] = $departmentId;
@@ -196,7 +196,7 @@ class AuthorizationModel extends BaseModel
         if (
             $writeAction
             && $scope['view_only']
-            && !in_array($permissionCode, ['salary.manage', 'salary.lock'], true)
+            && !in_array($permissionCode, ['salary.manage', 'salary.lock', 'employees.manage'], true)
         ) {
             return false;
         }
@@ -228,7 +228,7 @@ class AuthorizationModel extends BaseModel
         if (
             !in_array($action, ['view', 'read', 'export'], true)
             && $scope['view_only']
-            && !in_array($permissionCode, ['salary.manage', 'salary.lock'], true)
+            && !in_array($permissionCode, ['salary.manage', 'salary.lock', 'employees.manage'], true)
         ) {
             return false;
         }

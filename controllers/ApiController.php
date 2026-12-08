@@ -387,8 +387,6 @@ class ApiController
                     );
                 } elseif (!$scope['company']) {
                     $this->respond(['error' => 'Không có quyền gán nhân viên ngoài phạm vi được cấp.'], 403);
-                } else {
-                    $this->requireCompanyScope($scope);
                 }
 
                 $position = $payload['position'] ?? '';
@@ -488,7 +486,18 @@ class ApiController
                 }
 
                 $payload = $this->readPayload();
-                if (($payload['operation'] ?? 'save') === 'delete') {
+                $operation = $payload['operation'] ?? 'save';
+                if ($operation === 'role') {
+                    $this->requirePermission((int) $user['id'], 'permissions.manage');
+                    $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
+                    $role = $payload['role'] ?? null;
+                    if (!$id || $id < 1 || !is_string($role)) {
+                        throw new InvalidArgumentException('Vai trò tài khoản không hợp lệ.');
+                    }
+                    $accounts->setEmployeeAccountRole((int) $id, $role, (int) $user['id']);
+                    $this->respond(['success' => true]);
+                }
+                if ($operation === 'delete') {
                     $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
                     if (!$id || $id < 1) {
                         throw new InvalidArgumentException('Tài khoản cần xóa không hợp lệ.');

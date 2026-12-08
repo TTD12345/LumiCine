@@ -38,7 +38,49 @@
         button.addEventListener('click', closeDialog);
     });
 
+    table.addEventListener('change', (event) => {
+        const roleSelect = event.target.closest('[data-account-role]');
+        if (!roleSelect) return;
+
+        const row = roleSelect.closest('[data-account-row]');
+        const saveRoleButton = row.querySelector('[data-save-account-role]');
+        saveRoleButton.disabled = roleSelect.value === row.dataset.role;
+    });
+
     table.addEventListener('click', async (event) => {
+        const saveRoleButton = event.target.closest('[data-save-account-role]');
+        if (saveRoleButton) {
+            const row = saveRoleButton.closest('[data-account-row]');
+            const roleSelect = row.querySelector('[data-account-role]');
+            if (roleSelect.value === row.dataset.role) return;
+
+            const selectedRoleName = roleSelect.selectedOptions[0].textContent;
+            if (!window.confirm(`Đổi vai trò truy cập của "${row.dataset.username}" sang "${selectedRoleName}"? Quyền mới sẽ áp dụng theo chức vụ hệ thống đã chọn.`)) {
+                roleSelect.value = row.dataset.role;
+                saveRoleButton.disabled = true;
+                return;
+            }
+
+            saveRoleButton.disabled = true;
+            setFeedback(pageFeedback, '');
+            try {
+                await window.lumiCineApi('employee-accounts', {
+                    method: 'POST',
+                    body: {
+                        operation: 'role',
+                        id: Number(row.dataset.id),
+                        role: roleSelect.value,
+                    },
+                });
+                window.location.reload();
+            } catch (error) {
+                setFeedback(pageFeedback, error.message, 'error');
+                roleSelect.value = row.dataset.role;
+                saveRoleButton.disabled = true;
+            }
+            return;
+        }
+
         const editButton = event.target.closest('[data-edit-account]');
         if (editButton) {
             const row = editButton.closest('[data-account-row]');
