@@ -19,8 +19,8 @@ $escape = static fn ($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'U
         <div class="auth-heading">
             <span class="auth-kicker">MÃ LỖI 403</span>
             <h1>Không có quyền truy cập</h1>
-            <p>Tài khoản <?= $escape($currentUser['display_name']) ?> (<?= $escape($roleLabel) ?>) không được phép vào trang quản trị.</p>
-            <p>Chỉ Kế toán, HR và Chủ tịch mới được truy cập trang này.</p>
+            <p>Tài khoản <?= $escape($currentUser['display_name']) ?> (<?= $escape($roleLabel) ?>) chưa được cấp quyền cần thiết để vào trang này.</p>
+            <p>Nếu bạn cần sử dụng chức năng này, hãy liên hệ người quản trị để được cấp quyền phù hợp.</p>
         </div>
         <div class="auth-actions">
             <a href="index.php">Về trang nhân viên</a>

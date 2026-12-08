@@ -62,6 +62,8 @@ Get-Content -Raw .\database\migrations\2026-12-02-align-rbac-workflows.sql |
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 Get-Content -Raw .\database\migrations\2026-12-04-expand-notification-center.sql |
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
+Get-Content -Raw .\database\migrations\2026-12-08-repair-notification-url.sql |
+    & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 Get-Content -Raw .\database\migrations\2026-12-07-add-employee-account-profile-fields.sql |
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 Get-Content -Raw .\database\migrations\2026-12-07-add-employee-phone-to-users.sql |
@@ -98,7 +100,7 @@ Sau khi cập nhật `employee_code`, đăng xuất và đăng nhập lại đ�
 
 ## Trung tâm thông báo
 
-Thông báo được lưu theo `lumicine_users.id` trong bảng `lumicine_notifications`; không dùng `nhan_vien.id` làm ID người nhận. Migration ngày 04/12/2026 bổ sung URL nghiệp vụ, tham chiếu bản ghi và index lọc cho bảng thông báo hiện có, đồng thời cấp `notifications.self` cho các role đã khai báo. Chạy migration này sau khi đã tạo bảng thông báo và hoàn tất các migration RBAC.
+Thông báo được lưu theo `lumicine_users.id` trong bảng `lumicine_notifications`; không dùng `nhan_vien.id` làm ID người nhận. Migration ngày 04/12/2026 bổ sung URL nghiệp vụ, tham chiếu bản ghi và index lọc cho bảng thông báo hiện có, đồng thời cấp `notifications.self` cho các role đã khai báo. Chạy migration này sau khi đã tạo bảng thông báo và hoàn tất các migration RBAC; migration có thể chạy lại an toàn. Migration `2026-12-08-repair-notification-url.sql` chỉ bổ sung riêng cột `url` khi thiếu, dùng để sửa database nếu cần khôi phục cột đó mà không chạy lại các phần còn lại.
 
 Chuông tải tổng số thông báo chưa đọc từ API mỗi 12 giây và lấy tối đa 5 bản tin khi mở. Trang `index.php?action=notifications` hỗ trợ lọc loại/trạng thái, tìm kiếm, phân trang, đánh dấu đã đọc và xóa. Các thao tác ghi dùng CSRF hiện có và chỉ truy vấn bản ghi thuộc tài khoản đang đăng nhập. Phân ca thủ công/tự động và thay đổi trạng thái tăng ca tạo thông báo trong luồng transaction tương ứng; lỗi ghi thông báo được ghi server log, không biến thao tác nghiệp vụ thành thất bại.
 

@@ -5,8 +5,6 @@ if (!defined('APP_BOOTSTRAPPED')) {
 }
 
 $escape = static fn ($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
-$isEmployee = ($currentUser['role'] ?? '') === 'employee';
-$homeUrl = $isEmployee ? 'index.php?action=dashboard' : 'index.php?action=admin-overview';
 ?>
 <!DOCTYPE html>
 <html lang="vi">

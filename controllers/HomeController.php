@@ -228,6 +228,7 @@ class HomeController
             return;
         }
 
+        $homeUrl = 'index.php?action=' . $this->notificationHomeAction($permissionCodes);
         $roleLabel = $this->roleLabel($currentUser);
         $csrfToken = $this->csrfToken();
         require PATH_VIEW . 'notifications.php';
@@ -610,6 +611,18 @@ class HomeController
         return array_intersect(self::PERSONAL_PORTAL_PERMISSIONS, $permissionCodes) !== [];
     }
 
+    private function notificationHomeAction(array $permissionCodes): string
+    {
+        if (
+            in_array('dashboard.view', $permissionCodes, true)
+            && $this->hasEmployeePortalAccess($permissionCodes)
+        ) {
+            return 'dashboard';
+        }
+
+        return $this->managementLandingAction($permissionCodes) ?? 'dashboard';
+    }
+
     private function hasLinkedEmployeeRecord(array $user): bool
     {
         $workforce = new WorkforceModel();
@@ -656,6 +669,10 @@ class HomeController
     private function showForbidden(): void
     {
         http_response_code(403);
+        $currentUser = $this->authenticatedUser() ?? ['display_name' => 'Tài khoản'];
+        $roleLabel = isset($currentUser['role'])
+            ? (self::ROLE_LABELS[$currentUser['role']] ?? 'Người dùng')
+            : 'Người dùng';
         $csrfToken = $this->csrfToken();
         require_once PATH_VIEW . 'forbidden.php';
     }
