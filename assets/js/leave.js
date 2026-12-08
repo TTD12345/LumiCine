@@ -223,7 +223,7 @@
                     dialog.close();
                     await loadRequests();
                     window.dispatchEvent(new CustomEvent('lumicine:notifications-changed'));
-                    showMessage('Đã gửi đơn nghỉ phép để quản trị viên xem xét.');
+                    showMessage('Đã gửi đơn nghỉ phép để trưởng phòng của bạn xác nhận.');
                 } catch (error) {
                     showMessage(error instanceof Error ? error.message : 'Không thể gửi đơn nghỉ phép.', true);
                 }

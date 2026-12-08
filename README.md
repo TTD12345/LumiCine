@@ -111,9 +111,10 @@ Kiểm tra trên localhost sau khi chạy migration và đăng nhập bằng hai
 1. Phân ca thủ công hoặc xác nhận lịch tự động: chỉ tài khoản nhân viên được phân ca nhận một thông báo có ngày, giờ và liên kết lịch.
 2. Tạo ca thất bại (ví dụ ca trùng hoặc nhân viên không hợp lệ): không có thông báo mới.
 3. Gửi đơn tăng ca: người có quyền `overtime.receive` trong phạm vi nhân viên nhận thông báo chờ xử lý; chuyển bước sẽ thông báo người có quyền ở bước kế tiếp.
-4. Duyệt/từ chối đến bước cuối: nhân viên gửi đơn nhận thông báo kết quả.
-5. Nhấn chuông, mở một thông báo, đánh dấu tất cả đã đọc và xóa một thông báo: badge/danh sách cập nhật; thao tác tải lại hoặc polling không phát sinh bản tin mới.
-6. Đăng nhập bằng tài khoản thứ hai: danh sách và badge chỉ phản ánh thông báo của tài khoản đó; thử gửi API ID thông báo thuộc tài khoản khác phải trả 404.
+4. Gửi đơn nghỉ phép mới: trưởng phòng thuộc phạm vi phòng ban của nhân viên nhận thông báo để xác nhận; sau đó đơn chuyển đến bước phê duyệt cuối.
+5. Duyệt/từ chối đến bước cuối: nhân viên gửi đơn nhận thông báo kết quả.
+6. Nhấn chuông, mở một thông báo, đánh dấu tất cả đã đọc và xóa một thông báo: badge/danh sách cập nhật; thao tác tải lại hoặc polling không phát sinh bản tin mới.
+7. Đăng nhập bằng tài khoản thứ hai: danh sách và badge chỉ phản ánh thông báo của tài khoản đó; thử gửi API ID thông báo thuộc tài khoản khác phải trả 404.
 
 ## RBAC và kiểm tra API
 
@@ -131,13 +132,15 @@ Ma trận nghiệp vụ được thực thi bằng permission kết hợp phạm
 | Quản lý phòng ban | Quản lý | Không | Chỉ xem | Chỉ xem | Quản lý | Chỉ xem |
 | Phân ca | Toàn công ty | Không | Phòng mình | Phòng/khối được giao | Toàn công ty | Không |
 | Chấm công | Xem/quản lý | Chỉ xem | Phòng mình | Phòng/khối được giao | Toàn công ty | Báo cáo |
-| Nghỉ phép | Tiếp nhận | Không | Xác nhận | Phê duyệt nếu được cấp quyền | Phê duyệt | Không |
+| Nghỉ phép | Không nhận đơn mới ở bước đầu | Không | Xác nhận trong phòng mình | Phê duyệt nếu được cấp quyền | Phê duyệt cuối | Không |
 | Tăng ca | Tiếp nhận | Tính tiền | Xác nhận | Phê duyệt nếu được cấp quyền | Phê duyệt | Không |
 | Bảng lương | Dữ liệu nhân sự | Quản lý/tính | Không | Chỉ xem nếu được cấp quyền | Xem/phê duyệt | Báo cáo |
 | Tuyển dụng | Quản lý | Không | Đề xuất | Xem xét trong phạm vi | Phê duyệt | Giám sát |
 | Báo cáo | Nhân sự | Tài chính | Phòng mình | Khối được giao | Toàn công ty | Tổng hợp |
 
 Trưởng phòng mặc định theo phòng mình; phó phòng mặc định chỉ xem và cần được cấp riêng `shift.assign` để phân ca. Phó giám đốc có quyền quản lý nhân viên và phân ca nhưng luôn bị giới hạn vào phạm vi phòng/khối được giao; xem chấm công bị giới hạn cùng phạm vi, còn quyền phê duyệt nghỉ/tăng ca hoặc xem lương cần permission cấp riêng. HR và giám đốc có phạm vi công ty. Chủ tịch chỉ xem báo cáo/giám sát, không có quyền xem dữ liệu chấm công gốc hoặc duyệt nghỉ/tăng ca. Kế toán quản lý/tính bảng lương nhưng không khóa bảng lương hoặc sửa dữ liệu chấm công gốc. Một quyền `deny` theo người dùng luôn ghi đè quyền được cấp bởi role.
+
+Đơn nghỉ phép mới bắt đầu trực tiếp ở bước trưởng phòng xác nhận (`department_confirmation`), rồi chuyển đến bước phê duyệt cuối. Các đơn đã gửi trước khi thay đổi và còn ở bước `hr_intake` không bị tự động đổi trạng thái.
 
 Quản lý phạm vi dùng API `management-scopes`; cấp hoặc từ chối quyền bổ sung dùng `user-permissions` (cần `scopes.manage` hoặc `permissions.manage` tương ứng). Không cấp quyền sửa `lumicine_user_roles`/`lumicine_user_permissions` cho tài khoản ngoài quản trị được ủy quyền.
 
