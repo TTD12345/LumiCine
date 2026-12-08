@@ -142,7 +142,7 @@ $attendanceSummary = !$hasPermission('attendance.self.view')
                 </section>
             <?php elseif ($isLeave): ?>
                 <section class="overtime-card" id="leave" aria-labelledby="leave-title">
-                    <div class="overtime-heading"><div><h2 id="leave-title">Đăng ký nghỉ phép</h2><p>Gửi thời gian và lý do nghỉ để quản trị viên xem xét.</p></div><?php if ($canSubmitLeave): ?><button class="overtime-button overtime-button-primary" type="button" id="leave-open-form"><i class="bi bi-plus-lg"></i> Tạo đơn nghỉ phép</button><?php endif; ?></div>
+                    <div class="overtime-heading"><div><h2 id="leave-title">Đăng ký nghỉ phép</h2><p>Gửi thời gian và lý do nghỉ để trưởng phòng của bạn xác nhận.</p></div><?php if ($canSubmitLeave): ?><button class="overtime-button overtime-button-primary" type="button" id="leave-open-form"><i class="bi bi-plus-lg"></i> Tạo đơn nghỉ phép</button><?php endif; ?></div>
                     <p class="overtime-note">Chỉ được hủy đơn khi đơn vẫn đang chờ duyệt.</p>
                     <div class="overtime-feedback" id="leave-feedback" role="status" aria-live="polite"></div>
                     <div class="overtime-table-wrap"><table class="overtime-table"><thead><tr><th>Thời gian nghỉ</th><th>Loại nghỉ</th><th>Lý do</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="employee-leave-rows"><tr><td colspan="5">Đang tải đơn nghỉ phép...</td></tr></tbody></table></div>

@@ -2706,8 +2706,8 @@ class WorkforceModel extends BaseModel
 
             $insert = $this->pdo->prepare(
                 'INSERT INTO lumicine_leave_requests
-                 (employee_id, start_at, end_at, leave_type, reason, status)
-                 VALUES (:employee_id, :start_at, :end_at, :leave_type, :reason, \'CHO_DUYET\')'
+                 (employee_id, start_at, end_at, leave_type, reason, status, workflow_stage)
+                 VALUES (:employee_id, :start_at, :end_at, :leave_type, :reason, \'CHO_DUYET\', :workflow_stage)'
             );
             $insert->execute([
                 'employee_id' => $employeeId,
@@ -2715,15 +2715,16 @@ class WorkforceModel extends BaseModel
                 'end_at' => $endDate->format('Y-m-d H:i:s'),
                 'leave_type' => $leaveType,
                 'reason' => $reason,
+                'workflow_stage' => 'department_confirmation',
             ]);
             $requestId = (int) $this->pdo->lastInsertId();
             NotificationModel::sendToPermissionRecipients(
                 $this->pdo,
                 $employeeId,
-                'leave.receive',
-                'Có yêu cầu nghỉ phép mới',
+                'leave.confirm',
+                'Có yêu cầu nghỉ phép cần trưởng phòng xác nhận',
                 sprintf(
-                    '%s đã gửi đơn nghỉ phép ngày %s, từ %s đến %s. Trạng thái: chờ duyệt. Vui lòng kiểm tra và xử lý.',
+                    '%s đã gửi đơn nghỉ phép ngày %s, từ %s đến %s. Trạng thái: chờ trưởng phòng xác nhận.',
                     (string) $employee['full_name'],
                     $startDate->format('d/m/Y'),
                     $startDate->format('H:i'),
