@@ -396,20 +396,28 @@ class HomeController
 
                     try {
                         $user = (new UserModel())->findByUsername($loginUsername);
+                        if ($user !== null) {
+                            $user['permissions'] = (new AuthorizationModel())->permissionCodes(
+                                (int) $user['id']
+                            );
+                        }
                     } catch (PDOException | RuntimeException $exception) {
                         error_log('LumiCine login database error: ' . $exception->getMessage());
                         $user = null;
-                        $errorMessage = 'Không thể truy cập dữ liệu đăng nhập. Kiểm tra cấu hình MySQL và đã chạy các migration cần thiết, gồm database/migrations/2026-11-23-add-password-change-required.sql.';
+                        $errorMessage = 'Không thể truy cập dữ liệu đăng nhập. Kiểm tra cấu hình MySQL và đã chạy các migration cần thiết, gồm database/migrations/2026-12-09-enable-multiple-user-roles.sql.';
                     }
 
                     if ($errorMessage === '') {
                         if (
                             $user !== null
                             && isset($user['id'], $user['username'], $user['display_name'], $user['role'], $user['password_hash'], $user['is_active'], $user['must_change_password'])
+                            && isset($user['roles'], $user['permissions'])
                             && is_string($user['username'])
                             && is_string($user['display_name'])
                             && is_string($user['role'])
                             && is_string($user['password_hash'])
+                            && is_array($user['roles'])
+                            && is_array($user['permissions'])
                             && (int) $user['is_active'] === 1
                             && array_key_exists($user['role'], self::ROLE_LABELS)
                             && password_verify($password, $user['password_hash'])
@@ -426,6 +434,11 @@ class HomeController
                                     ? null
                                     : (int) $user['employee_id'],
                                 'role' => $user['role'],
+                                'roles' => array_values(array_map(
+                                    static fn (array $role): string => (string) $role['code'],
+                                    $user['roles']
+                                )),
+                                'permissions' => $user['permissions'],
                                 'must_change_password' => (int) $user['must_change_password'] === 1,
                             ];
                             $_SESSION['csrf_token'] = bin2hex(random_bytes(32));

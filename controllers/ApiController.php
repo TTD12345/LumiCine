@@ -497,6 +497,22 @@ class ApiController
                     $accounts->setEmployeeAccountRole((int) $id, $role, (int) $user['id']);
                     $this->respond(['success' => true]);
                 }
+                if ($operation === 'roles') {
+                    $this->requirePermission((int) $user['id'], 'permissions.manage');
+                    $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
+                    $roles = $payload['roles'] ?? null;
+                    $scopeRole = $payload['scopeRole'] ?? null;
+                    if (!$id || $id < 1 || !is_array($roles) || !is_string($scopeRole)) {
+                        throw new InvalidArgumentException('Vai trò tài khoản không hợp lệ.');
+                    }
+                    $accounts->setEmployeeAccountRoles(
+                        (int) $id,
+                        $roles,
+                        $scopeRole,
+                        (int) $user['id']
+                    );
+                    $this->respond(['success' => true]);
+                }
                 if ($operation === 'delete') {
                     $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
                     if (!$id || $id < 1) {
@@ -506,6 +522,9 @@ class ApiController
                     $this->respond(['success' => true]);
                 }
 
+                if (array_key_exists('roles', $payload)) {
+                    $this->requirePermission((int) $user['id'], 'permissions.manage');
+                }
                 $this->respond([
                     'id' => $accounts->saveEmployeeAccount($payload, (int) $user['id']),
                 ], 201);

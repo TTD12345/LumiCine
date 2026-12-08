@@ -358,6 +358,7 @@ $schemaFiles = [
     __DIR__ . '/../database/migrations/2026-12-01-add-rbac-and-hrm-modules.sql',
     __DIR__ . '/../database/migrations/2026-12-01-enforce-rbac.sql',
     __DIR__ . '/../database/migrations/2026-12-06-refactor-hr-attendance-workflows.sql',
+    __DIR__ . '/../database/migrations/2026-12-09-enable-multiple-user-roles.sql',
 ];
 foreach ($schemaFiles as $schemaFile) {
     $sql = file_get_contents($schemaFile);
@@ -410,6 +411,100 @@ foreach ([
     ]);
     $users[$key] = (int) $pdo->lastInsertId();
 }
+
+$multiRoleMigration = file_get_contents(
+    __DIR__ . '/../database/migrations/2026-12-09-enable-multiple-user-roles.sql'
+);
+if (!is_string($multiRoleMigration)) {
+    throw new RuntimeException('Cannot read the multi-role integration migration.');
+}
+$pdo->exec(
+    'ALTER TABLE lumicine_user_roles
+     ADD UNIQUE KEY uq_integration_user_roles_user_id (user_id)'
+);
+$existingSecondaryRole = $pdo->prepare(
+    'INSERT INTO lumicine_user_roles (user_id, role_id)
+     SELECT :user_id, id FROM lumicine_roles WHERE code = \'accountant\''
+);
+$existingSecondaryRole->execute(['user_id' => $users['head']]);
+$pdo->exec($multiRoleMigration);
+$backfilledPrimaryRoles = (int) $pdo->query(
+    'SELECT COUNT(*)
+     FROM lumicine_users u
+     JOIN lumicine_roles r ON r.code = u.role
+     JOIN lumicine_user_roles ur ON ur.user_id = u.id AND ur.role_id = r.id'
+)->fetchColumn();
+integrationAssert(
+    $backfilledPrimaryRoles === count($users),
+    'Multi-role migration preserves every existing user primary role in the pivot'
+);
+$preservedSecondaryRole = $pdo->prepare(
+    'SELECT COUNT(*)
+     FROM lumicine_user_roles ur
+     JOIN lumicine_roles r ON r.id = ur.role_id
+     WHERE ur.user_id = :user_id AND r.code = \'accountant\''
+);
+$preservedSecondaryRole->execute(['user_id' => $users['head']]);
+integrationAssert(
+    (int) $preservedSecondaryRole->fetchColumn() === 1,
+    'Multi-role migration retains an existing secondary role assignment'
+);
+$uniqueUserRolePairCount = (int) $pdo->query(
+    'SELECT COUNT(*)
+     FROM (
+         SELECT INDEX_NAME
+         FROM INFORMATION_SCHEMA.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = \'lumicine_user_roles\'
+           AND NON_UNIQUE = 0
+         GROUP BY INDEX_NAME
+         HAVING COUNT(*) = 2
+            AND SUM(COLUMN_NAME = \'user_id\') = 1
+            AND SUM(COLUMN_NAME = \'role_id\') = 1
+     ) role_pair_indexes'
+)->fetchColumn();
+$standaloneUserUniqueCount = (int) $pdo->query(
+    'SELECT COUNT(*)
+     FROM (
+         SELECT INDEX_NAME
+         FROM INFORMATION_SCHEMA.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = \'lumicine_user_roles\'
+           AND NON_UNIQUE = 0
+           AND INDEX_NAME <> \'PRIMARY\'
+         GROUP BY INDEX_NAME
+         HAVING COUNT(*) = 1
+            AND MAX(COLUMN_NAME = \'user_id\') = 1
+     ) standalone_user_indexes'
+)->fetchColumn();
+integrationAssert(
+    $uniqueUserRolePairCount > 0 && $standaloneUserUniqueCount === 0,
+    'Multi-role migration enforces unique user-role pairs without standalone user uniqueness'
+);
+
+$multiRoleUserInsert = $pdo->prepare(
+    'INSERT INTO lumicine_users
+        (username, display_name, password_hash, role, is_active)
+     VALUES (\'multi-role-scope-test\', \'Multi-role Scope Test\', \'integration-test-hash\', \'employee\', 1)'
+);
+$multiRoleUserInsert->execute();
+$multiRoleUserId = (int) $pdo->lastInsertId();
+$assignRole = $pdo->prepare(
+    'INSERT INTO lumicine_user_roles (user_id, role_id)
+     SELECT :user_id, id FROM lumicine_roles WHERE code = :role'
+);
+foreach (['employee', 'accountant'] as $roleCode) {
+    $assignRole->execute(['user_id' => $multiRoleUserId, 'role' => $roleCode]);
+}
+$multiRoleAuthorization = new AuthorizationModel();
+$multiRolePermissions = $multiRoleAuthorization->permissionCodes($multiRoleUserId);
+$multiRoleScope = $multiRoleAuthorization->scopeForUser($multiRoleUserId, 'employee', null);
+integrationAssert(
+    in_array('salary.view', $multiRolePermissions, true)
+        && !$multiRoleScope['company']
+        && !$multiRoleAuthorization->hasCompanyScope($multiRoleUserId),
+    'Secondary role permissions are aggregated without widening the primary employee data scope'
+);
 
 $grant = $pdo->prepare(
     'INSERT INTO lumicine_user_permissions (user_id, permission_id, effect)

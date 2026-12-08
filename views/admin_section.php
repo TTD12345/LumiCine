@@ -618,13 +618,13 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                     <div class="table-card-header workforce-card-header">
                         <div>
                             <h2 id="employee-accounts-title">Tài khoản nhân viên</h2>
-                            <p>Mỗi hồ sơ nhân viên chỉ được cấp một tài khoản. Mật khẩu được lưu dạng mã hóa và không thể xem lại.</p>
+                            <p>Mỗi hồ sơ nhân viên có một tài khoản; tài khoản có thể được gán nhiều vai trò. Mật khẩu được lưu dạng mã hóa và không thể xem lại.</p>
                         </div>
                         <button class="button button-primary" type="button" id="add-employee-account" <?= !$canManageAccounts ? 'hidden' : ($accountEmployees === [] ? 'disabled' : '') ?>><i class="bi bi-person-plus"></i> Thêm tài khoản</button>
                     </div>
                     <?php if ($accountEmployees === []): ?><p class="account-management-feedback">Không có nhân viên đang làm việc chưa được cấp tài khoản.</p><?php endif; ?>
                     <p class="account-management-feedback" id="employee-accounts-feedback" role="status" aria-live="polite"></p>
-                    <p class="account-management-feedback">Chức vụ hồ sơ và vai trò truy cập là hai thông tin riêng. Vai trò truy cập quyết định phạm vi quản lý trên hệ thống.</p>
+                    <p class="account-management-feedback">Chức vụ hồ sơ và vai trò truy cập là hai thông tin riêng. Vai trò chính xác định phạm vi dữ liệu; quyền được tổng hợp từ tất cả vai trò.</p>
                     <div class="table-wrap">
                         <table class="employee-table">
                             <thead><tr><th>Mã nhân viên</th><th>Nhân viên</th><th>Chức vụ</th><th>Vai trò truy cập</th><th>Tên đăng nhập</th><th>Thao tác</th></tr></thead>
@@ -633,31 +633,18 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                     <tr><td colspan="6">Chưa có tài khoản nhân viên.</td></tr>
                                 <?php else: ?>
                                     <?php foreach ($employeeAccounts as $account): ?>
-                                        <tr data-account-row data-id="<?= (int) $account['id'] ?>" data-username="<?= $escape($account['username']) ?>" data-role="<?= $escape($account['role']) ?>">
+                                        <tr data-account-row data-id="<?= (int) $account['id'] ?>" data-username="<?= $escape($account['username']) ?>" data-role="<?= $escape($account['role']) ?>" data-roles="<?= $escape(implode(',', $account['role_codes'])) ?>">
                                             <td><?= $escape($account['code'] ?? '—') ?></td>
                                             <td><?= $escape($account['employee_name']) ?></td>
                                             <td><?= $escape($account['position'] !== '' ? $account['position'] : 'Chưa cập nhật') ?></td>
                                             <td>
-                                                <?php if ($canManageAccountRoles && (int) $account['id'] !== (int) $currentUser['id'] && $accountRoleOptions !== []): ?>
-                                                    <div class="account-role-controls">
-                                                        <select class="employee-account-role-select" data-account-role aria-label="Vai trò truy cập của <?= $escape($account['employee_name']) ?>">
-                                                            <?php foreach ($accountRoleOptions as $roleOption): ?>
-                                                                <option value="<?= $escape($roleOption['code']) ?>" <?= $roleOption['code'] === $account['role'] ? 'selected' : '' ?>><?= $escape($roleOption['name']) ?></option>
-                                                            <?php endforeach; ?>
-                                                        </select>
-                                                        <button class="button button-outline" type="button" data-save-account-role disabled>Lưu vai trò</button>
-                                                    </div>
-                                                <?php else: ?>
-                                                    <?= $escape($account['role_name']) ?>
-                                                <?php endif; ?>
-                                                <?php if (!empty($account['additional_role_names'])): ?>
-                                                    <small class="account-role-secondary">Vai trò phụ: <?= $escape($account['additional_role_names']) ?></small>
-                                                <?php endif; ?>
+                                                <?= $escape(implode(', ', $account['role_names'])) ?>
+                                                <small class="account-role-secondary">Vai trò chính xác định phạm vi: <?= $escape($account['role_name']) ?></small>
                                             </td>
                                             <td><strong><?= $escape($account['username']) ?></strong></td>
-                                            <td class="workforce-row-actions"><?php if ($canManageAccounts && $account['role'] === 'employee'): ?>
+                                            <td class="workforce-row-actions"><?php if ($canManageAccounts && (int) $account['id'] !== (int) $currentUser['id']): ?>
                                                 <button class="button button-outline" type="button" data-edit-account>Sửa</button>
-                                                <button class="button button-light" type="button" data-delete-account>Xóa</button>
+                                                <?php if ($account['role'] === 'employee'): ?><button class="button button-light" type="button" data-delete-account>Xóa</button><?php endif; ?>
                                             <?php endif; ?></td>
                                         </tr>
                                     <?php endforeach; ?>
@@ -838,6 +825,25 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
             </label>
             <label class="dialog-field">Tên đăng nhập<input id="account-username" type="text" maxlength="190" autocomplete="username" required></label>
             <label class="dialog-field" id="account-password-field">Mật khẩu<input id="account-password" type="password" minlength="8" maxlength="72" autocomplete="new-password"></label>
+            <?php if ($canManageAccountRoles): ?>
+                <fieldset class="account-role-fieldset" id="account-roles-field">
+                    <legend>Vai trò truy cập</legend>
+                    <div class="account-role-checkboxes">
+                        <?php foreach ($accountRoleOptions as $roleOption): ?>
+                            <label><input type="checkbox" data-account-role value="<?= $escape($roleOption['code']) ?>"> <?= $escape($roleOption['name']) ?></label>
+                        <?php endforeach; ?>
+                    </div>
+                    <label class="dialog-field" for="account-scope-role">Vai trò chính xác định phạm vi dữ liệu
+                        <select id="account-scope-role" required>
+                            <option value="">Chọn vai trò chính</option>
+                            <?php foreach ($accountRoleOptions as $roleOption): ?>
+                                <option value="<?= $escape($roleOption['code']) ?>"><?= $escape($roleOption['name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <p class="account-role-help">Vai trò phụ cấp quyền nhưng không tự mở rộng phạm vi phòng ban/toàn công ty của vai trò chính.</p>
+                </fieldset>
+            <?php endif; ?>
             <p class="workforce-dialog-feedback" id="employee-account-dialog-feedback" role="status" aria-live="polite"></p>
             <footer class="dialog-actions">
                 <button class="button button-light" type="button" data-close-account-dialog>Hủy</button>
