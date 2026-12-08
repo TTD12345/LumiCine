@@ -153,7 +153,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                 <section class="schedule-page">
                     <nav class="schedule-mode-switch" aria-label="Chế độ quản lý phân ca">
                         <a class="<?= $scheduleMode === 'manage' ? 'active' : '' ?>" href="?action=admin-schedule">Lịch phân ca</a>
-                        <a class="<?= $scheduleMode === 'auto' ? 'active' : '' ?>" href="?action=admin-schedule&amp;mode=auto">Quy tắc & tự động phân ca</a>
+                        <?php if ($hasPermission('schedule.rules.manage')): ?><a class="<?= $scheduleMode === 'auto' ? 'active' : '' ?>" href="?action=admin-schedule&amp;mode=auto">Quy tắc & tự động phân ca</a><?php endif; ?>
                     </nav>
                     <?php if ($scheduleMode === 'auto'): ?>
                         <div class="auto-schedule-layout">
@@ -322,7 +322,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                     <form id="schedule-form">
                         <header><div><span>THÔNG TIN CA</span><h2 id="schedule-dialog-title">Tạo ca làm việc</h2></div><button type="button" id="schedule-dialog-close" aria-label="Đóng"><i class="bi bi-x-lg"></i></button></header>
                         <div class="schedule-dialog-grid">
-                            <label class="full">Nhân viên<select name="employeeId" required><option value="">Chọn nhân viên</option><?php foreach ($scheduleEmployees as $employee): ?><?php if ($employee['employee_type'] === WorkSchedule::INTERN): ?><option value="<?= (int) $employee['id'] ?>"><?= $escape($employee['name']) ?> - <?= $escape($employee['code']) ?> (Intern)</option><?php endif; ?><?php endforeach; ?></select></label>
+                            <label class="full">Nhân viên<select name="employeeId" required><option value="">Chọn nhân viên</option><?php $scheduleInterns = array_filter($scheduleEmployees, static fn (array $employee): bool => $employee['employee_type'] === WorkSchedule::INTERN); ?><?php if ($scheduleInterns === []): ?><option value="" disabled>Chưa có nhân viên Intern — đổi loại nhân viên trong Quản lý nhân viên</option><?php else: ?><?php foreach ($scheduleInterns as $employee): ?><option value="<?= (int) $employee['id'] ?>"><?= $escape($employee['name']) ?> - <?= $escape($employee['code']) ?> (Intern)</option><?php endforeach; ?><?php endif; ?></select></label>
                             <label class="full">Loại ca làm việc
                                 <select name="shiftId" required>
                                     <option value="">Chọn ca làm việc</option>
