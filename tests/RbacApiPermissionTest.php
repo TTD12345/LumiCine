@@ -6,6 +6,11 @@ class UserModel
     {
         return true;
     }
+
+    public function setEmployeeAccountRole(int $accountId, string $role, int $currentUserId): void
+    {
+        $GLOBALS['rbacAccountRoleChange'] = [$accountId, $role, $currentUserId];
+    }
 }
 
 class AuthorizationModel
@@ -13,6 +18,7 @@ class AuthorizationModel
     private const ROLE_PERMISSIONS = [
         'hr' => [
             'employees.view', 'employees.manage', 'contracts.view', 'leave.view', 'leave.receive',
+            'accounts.manage',
             'employees.sensitive.view',
             'overtime.view', 'overtime.receive',
             'attendance.self', 'attendance.self.view', 'timesheet.self.view',
@@ -37,8 +43,10 @@ class AuthorizationModel
             'shifts.view', 'shift.assign', 'attendance.view',
             'reports.view', 'recruitment.view', 'recruitment.review',
         ],
-        'director' => ['recruitment.view', 'recruitment.approve'],
-        'chairman' => ['recruitment.view'],
+        'director' => [
+            'recruitment.view', 'recruitment.approve', 'accounts.manage', 'permissions.manage',
+        ],
+        'chairman' => ['employees.view', 'employees.manage', 'recruitment.view'],
         'employee' => ['salary.self.view'],
     ];
 
@@ -82,6 +90,9 @@ class AuthorizationModel
         if (!$this->hasPermission($userId, $permissionCode)) {
             return false;
         }
+        if ($role === 'chairman') {
+            return in_array($permissionCode, ['employees.view', 'employees.manage'], true);
+        }
         if (in_array($role, ['hr', 'accountant'], true)) {
             return true;
         }
@@ -116,6 +127,7 @@ class AuthorizationModel
         return $this->hasPermission($userId, $permissionCode)
             && (
                 in_array($role, ['hr', 'accountant', 'director'], true)
+                || ($role === 'chairman' && $permissionCode === 'employees.manage')
                 || (in_array($role, ['department_head', 'deputy_director'], true) && $departmentId === 5)
             );
     }
@@ -414,6 +426,8 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         'hr-edit-employee-position-denied' => ['id' => 1, 'role' => 'hr'],
         'accountant-employees-view' => ['id' => 29, 'role' => 'accountant'],
         'accountant-employees-edit-denied' => ['id' => 31, 'role' => 'accountant'],
+        'chairman-add-employee-no-department' => ['id' => 83, 'role' => 'chairman'],
+        'chairman-add-employee-to-department' => ['id' => 84, 'role' => 'chairman'],
         'employee-denied' => ['id' => 2, 'role' => 'employee', 'employee_id' => 9],
         'hr-user-deny' => ['id' => 3, 'role' => 'hr'],
         'employee-grant' => ['id' => 4, 'role' => 'employee', 'employee_id' => 9],
@@ -457,6 +471,8 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         'recruitment-deputy-review' => ['id' => 70, 'role' => 'deputy_director'],
         'recruitment-deputy-out-of-scope' => ['id' => 71, 'role' => 'deputy_director'],
         'recruitment-director-approve' => ['id' => 72, 'role' => 'director'],
+        'director-assign-employee-role' => ['id' => 80, 'role' => 'director'],
+        'hr-assign-employee-role-denied' => ['id' => 81, 'role' => 'hr'],
         'recruitment-chairman-approve-denied' => ['id' => 73, 'role' => 'chairman'],
         'recruitment-head-propose' => ['id' => 74, 'role' => 'department_head', 'employee_id' => 9],
         'recruitment-head-propose-out-of-scope' => ['id' => 75, 'role' => 'department_head', 'employee_id' => 9],
@@ -499,6 +515,8 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         'hr-edit-employee-position-denied' => ['resource' => 'employees'],
         'accountant-employees-view' => ['resource' => 'employees'],
         'accountant-employees-edit-denied' => ['resource' => 'employees'],
+        'chairman-add-employee-no-department' => ['resource' => 'employees'],
+        'chairman-add-employee-to-department' => ['resource' => 'employees'],
         'employee-denied' => ['resource' => 'employees'],
         'hr-user-deny' => ['resource' => 'employees'],
         'employee-grant' => ['resource' => 'employees'],
@@ -542,6 +560,8 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         'recruitment-deputy-review' => ['resource' => 'recruitment'],
         'recruitment-deputy-out-of-scope' => ['resource' => 'recruitment'],
         'recruitment-director-approve' => ['resource' => 'recruitment'],
+        'director-assign-employee-role' => ['resource' => 'employee-accounts'],
+        'hr-assign-employee-role-denied' => ['resource' => 'employee-accounts'],
         'recruitment-chairman-approve-denied' => ['resource' => 'recruitment'],
         'recruitment-head-propose' => ['resource' => 'recruitment'],
         'recruitment-head-propose-out-of-scope' => ['resource' => 'recruitment'],
@@ -579,6 +599,8 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         'hr-add-employee-position' => 'POST',
         'hr-edit-employee-position-denied' => 'POST',
         'accountant-employees-edit-denied' => 'POST',
+        'chairman-add-employee-no-department' => 'POST',
+        'chairman-add-employee-to-department' => 'POST',
         'hr-sensitive-profile-write' => 'POST',
         'department-head-sensitive-profile-write-denied' => 'POST',
         'recruitment-post-denied' => 'POST',
@@ -597,6 +619,8 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         'leave-head-out-of-scope' => 'POST',
         'leave-head-self' => 'POST',
         'leave-hr-denied' => 'POST',
+        'director-assign-employee-role' => 'POST',
+        'hr-assign-employee-role-denied' => 'POST',
         'overtime-hr-receive' => 'POST',
         'overtime-head-confirm' => 'POST',
         'overtime-head-self' => 'POST',
@@ -661,7 +685,32 @@ function runRbacApiScenario(
             'nationalIdIssuePlace' => 'Test authority',
             'emergencyPhone' => '+10000000000',
         ],
+        'chairman-add-employee-no-department' => [
+            'operation' => 'save',
+            'code' => 'CHAIRMAN-NEW',
+            'name' => 'New employee',
+            'position' => 'Cashier',
+            'employeeType' => 'FULLTIME',
+        ],
+        'chairman-add-employee-to-department' => [
+            'operation' => 'save',
+            'code' => 'CHAIRMAN-NEW',
+            'name' => 'New employee',
+            'position' => 'Cashier',
+            'employeeType' => 'FULLTIME',
+            'departmentId' => 5,
+        ],
         'salary-lock-self' => ['operation' => 'lock', 'salaryId' => 501],
+        'director-assign-employee-role' => [
+            'operation' => 'role',
+            'id' => 100,
+            'role' => 'department_head',
+        ],
+        'hr-assign-employee-role-denied' => [
+            'operation' => 'role',
+            'id' => 100,
+            'role' => 'department_head',
+        ],
         'salary-lock-other' => ['operation' => 'lock', 'salaryId' => 502],
         'salary-lock-unauthorized' => ['operation' => 'lock', 'salaryId' => 502],
         'salary-lock-out-of-scope' => ['operation' => 'lock', 'salaryId' => 503],
@@ -826,6 +875,31 @@ runApiPostScenario(
     403
 );
 runApiPostScenario(
+    'chairman-add-employee-no-department',
+    [
+        'operation' => 'save',
+        'code' => 'CHAIRMAN-NEW',
+        'name' => 'New employee',
+        'position' => 'Cashier',
+        'employeeType' => 'FULLTIME',
+    ],
+    201,
+    '"id":123'
+);
+runApiPostScenario(
+    'chairman-add-employee-to-department',
+    [
+        'operation' => 'save',
+        'code' => 'CHAIRMAN-NEW',
+        'name' => 'New employee',
+        'position' => 'Cashier',
+        'employeeType' => 'FULLTIME',
+        'departmentId' => 5,
+    ],
+    201,
+    '"id":123'
+);
+runApiPostScenario(
     'hr-add-employee-position',
     [
         'operation' => 'save',
@@ -915,6 +989,17 @@ runRbacApiScenario('candidate-put-denied', 403);
 runRbacApiScenario('candidate-delete-denied', 403);
 runRbacApiScenario('candidate-in-scope', 403);
 runRbacApiScenario('candidate-out-of-scope', 403);
+runApiPostScenario(
+    'director-assign-employee-role',
+    ['operation' => 'role', 'id' => 100, 'role' => 'department_head'],
+    200,
+    'success'
+);
+runApiPostScenario(
+    'hr-assign-employee-role-denied',
+    ['operation' => 'role', 'id' => 100, 'role' => 'department_head'],
+    403
+);
 runApiPostScenario(
     'leave-hr-receive',
     ['operation' => 'workflow', 'id' => 700, 'action' => 'receive'],

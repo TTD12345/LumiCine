@@ -10,6 +10,7 @@ $hasAnyPermission = static fn (array $codes): bool => array_intersect($codes, $p
 $canManageEmployees = in_array('employees.manage', $permissionCodes, true);
 $canManageDepartments = in_array('departments.manage', $permissionCodes, true);
 $canManageAccounts = in_array('accounts.manage', $permissionCodes, true);
+$canManageAccountRoles = in_array('permissions.manage', $permissionCodes, true);
 $canAssignShifts = in_array('shift.assign', $permissionCodes, true);
 $canManageShiftTypes = in_array('shifts.manage', $permissionCodes, true);
 $canShowAdminNotifications = $hasPermission('notifications.self');
@@ -623,19 +624,38 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                     </div>
                     <?php if ($accountEmployees === []): ?><p class="account-management-feedback">Không có nhân viên đang làm việc chưa được cấp tài khoản.</p><?php endif; ?>
                     <p class="account-management-feedback" id="employee-accounts-feedback" role="status" aria-live="polite"></p>
+                    <p class="account-management-feedback">Chức vụ hồ sơ và vai trò truy cập là hai thông tin riêng. Vai trò truy cập quyết định phạm vi quản lý trên hệ thống.</p>
                     <div class="table-wrap">
                         <table class="employee-table">
-                            <thead><tr><th>Mã nhân viên</th><th>Nhân viên</th><th>Tên đăng nhập</th><th>Thao tác</th></tr></thead>
+                            <thead><tr><th>Mã nhân viên</th><th>Nhân viên</th><th>Chức vụ</th><th>Vai trò truy cập</th><th>Tên đăng nhập</th><th>Thao tác</th></tr></thead>
                             <tbody>
                                 <?php if ($employeeAccounts === []): ?>
-                                    <tr><td colspan="4">Chưa có tài khoản nhân viên.</td></tr>
+                                    <tr><td colspan="6">Chưa có tài khoản nhân viên.</td></tr>
                                 <?php else: ?>
                                     <?php foreach ($employeeAccounts as $account): ?>
-                                        <tr data-account-row data-id="<?= (int) $account['id'] ?>" data-username="<?= $escape($account['username']) ?>">
+                                        <tr data-account-row data-id="<?= (int) $account['id'] ?>" data-username="<?= $escape($account['username']) ?>" data-role="<?= $escape($account['role']) ?>">
                                             <td><?= $escape($account['code'] ?? '—') ?></td>
                                             <td><?= $escape($account['employee_name']) ?></td>
+                                            <td><?= $escape($account['position'] !== '' ? $account['position'] : 'Chưa cập nhật') ?></td>
+                                            <td>
+                                                <?php if ($canManageAccountRoles && (int) $account['id'] !== (int) $currentUser['id'] && $accountRoleOptions !== []): ?>
+                                                    <div class="account-role-controls">
+                                                        <select class="employee-account-role-select" data-account-role aria-label="Vai trò truy cập của <?= $escape($account['employee_name']) ?>">
+                                                            <?php foreach ($accountRoleOptions as $roleOption): ?>
+                                                                <option value="<?= $escape($roleOption['code']) ?>" <?= $roleOption['code'] === $account['role'] ? 'selected' : '' ?>><?= $escape($roleOption['name']) ?></option>
+                                                            <?php endforeach; ?>
+                                                        </select>
+                                                        <button class="button button-outline" type="button" data-save-account-role disabled>Lưu vai trò</button>
+                                                    </div>
+                                                <?php else: ?>
+                                                    <?= $escape($account['role_name']) ?>
+                                                <?php endif; ?>
+                                                <?php if (!empty($account['additional_role_names'])): ?>
+                                                    <small class="account-role-secondary">Vai trò phụ: <?= $escape($account['additional_role_names']) ?></small>
+                                                <?php endif; ?>
+                                            </td>
                                             <td><strong><?= $escape($account['username']) ?></strong></td>
-                                            <td class="workforce-row-actions"><?php if ($canManageAccounts): ?>
+                                            <td class="workforce-row-actions"><?php if ($canManageAccounts && $account['role'] === 'employee'): ?>
                                                 <button class="button button-outline" type="button" data-edit-account>Sửa</button>
                                                 <button class="button button-light" type="button" data-delete-account>Xóa</button>
                                             <?php endif; ?></td>

@@ -321,14 +321,19 @@ class HomeController
         $recruitmentDepartments = $section === 'recruitment'
             ? $workforce->listDepartments($scopeDepartmentIds)
             : [];
-        $employeeAccounts = $section === 'accounts'
-            && $scope['company']
-            ? (new UserModel())->listEmployeeAccounts()
-            : [];
-        $accountEmployees = $section === 'accounts'
-            && $scope['company']
-            ? (new UserModel())->listEmployeesWithoutAccounts()
-            : [];
+        $canManageAccountRoles = in_array('permissions.manage', $permissionCodes, true);
+        $accountModel = $section === 'accounts' && $scope['company']
+            ? new UserModel()
+            : null;
+        $employeeAccounts = $accountModel === null
+            ? []
+            : $accountModel->listEmployeeAccounts();
+        $accountEmployees = $accountModel === null
+            ? []
+            : $accountModel->listEmployeesWithoutAccounts();
+        $accountRoleOptions = $accountModel === null || !$canManageAccountRoles
+            ? []
+            : $accountModel->listEmployeeAccountRoles();
         $scheduleDate = date('Y-m-d');
         $requestedScheduleMode = $_GET['mode'] ?? 'manage';
         $scheduleMode = is_string($requestedScheduleMode) && $requestedScheduleMode === 'auto'

@@ -2,6 +2,18 @@
 
 class UserModel extends BaseModel
 {
+    private const EMPLOYEE_ACCOUNT_ROLE_CODES = [
+        'employee',
+        'accountant',
+        'hr',
+        'chairman',
+        'deputy_chairman',
+        'director',
+        'deputy_director',
+        'department_head',
+        'department_deputy',
+    ];
+
     public function isUserActive(int $userId): bool
     {
         $statement = $this->pdo->prepare(
@@ -21,14 +33,38 @@ class UserModel extends BaseModel
             'SELECT u.id, u.username, u.display_name, u.employee_code,
                     COALESCE(direct.id, legacy.id) AS employee_id,
                     COALESCE(direct.employee_code, legacy.employee_code, u.employee_code) AS code,
-                    COALESCE(direct.full_name, legacy.full_name, u.display_name) AS employee_name
+                    COALESCE(direct.full_name, legacy.full_name, u.display_name) AS employee_name,
+                    COALESCE(direct.position_title, legacy.position_title, \'\') AS position,
+                    u.role, COALESCE(r.name, u.role) AS role_name,
+                    COALESCE((
+                        SELECT GROUP_CONCAT(extra.name ORDER BY extra.name SEPARATOR \', \')
+                        FROM lumicine_user_roles ur
+                        JOIN lumicine_roles extra ON extra.id = ur.role_id
+                        WHERE ur.user_id = u.id
+                          AND extra.code <> u.role
+                          AND extra.is_active = 1
+                    ), \'\') AS additional_role_names
              FROM lumicine_users u
              LEFT JOIN employees direct ON direct.id = u.employee_id
              LEFT JOIN employees legacy
                     ON direct.id IS NULL
                    AND BINARY legacy.employee_code = BINARY u.employee_code
-             WHERE u.role = \'employee\'
+             LEFT JOIN lumicine_roles r ON r.code = u.role
+             WHERE COALESCE(direct.id, legacy.id) IS NOT NULL
              ORDER BY employee_name, u.username'
+        )->fetchAll();
+    }
+
+    public function listEmployeeAccountRoles(): array
+    {
+        return $this->pdo->query(
+            'SELECT code, name
+             FROM lumicine_roles
+             WHERE is_active = 1
+               AND code IN (\'employee\', \'accountant\', \'hr\', \'chairman\',
+                            \'deputy_chairman\', \'director\', \'deputy_director\',
+                            \'department_head\', \'department_deputy\')
+             ORDER BY name'
         )->fetchAll();
     }
 
@@ -175,6 +211,102 @@ class UserModel extends BaseModel
         $statement->execute(['id' => $id]);
         if ($statement->rowCount() === 0) {
             throw new InvalidArgumentException('Không tìm thấy tài khoản nhân viên.');
+        }
+    }
+
+    public function setEmployeeAccountRole(int $accountId, string $role, int $currentUserId): void
+    {
+        if (
+            $accountId < 1
+            || $accountId === $currentUserId
+            || !in_array($role, self::EMPLOYEE_ACCOUNT_ROLE_CODES, true)
+        ) {
+            throw new InvalidArgumentException('Vai trò tài khoản không hợp lệ.');
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $account = $this->pdo->prepare(
+                'SELECT u.role,
+                        COALESCE(direct.department_id, legacy.department_id) AS department_id
+                 FROM lumicine_users u
+                 LEFT JOIN employees direct ON direct.id = u.employee_id
+                 LEFT JOIN employees legacy
+                    ON direct.id IS NULL
+                   AND BINARY legacy.employee_code = BINARY u.employee_code
+                 WHERE u.id = :id
+                   AND COALESCE(direct.id, legacy.id) IS NOT NULL
+                 FOR UPDATE'
+            );
+            $account->execute(['id' => $accountId]);
+            $accountRow = $account->fetch();
+            if ($accountRow === false) {
+                throw new InvalidArgumentException('Không tìm thấy tài khoản đã liên kết với nhân viên.');
+            }
+            if (
+                in_array($role, ['department_head', 'department_deputy'], true)
+                && $accountRow['department_id'] === null
+            ) {
+                throw new InvalidArgumentException('Hãy phân nhân viên vào phòng ban trước khi cấp vai trò quản lý phòng ban.');
+            }
+
+            $roleStatement = $this->pdo->prepare(
+                'SELECT id FROM lumicine_roles
+                 WHERE code = :role AND is_active = 1
+                 LIMIT 1'
+            );
+            $roleStatement->execute(['role' => $role]);
+            $roleId = $roleStatement->fetchColumn();
+            if ($roleId === false) {
+                throw new InvalidArgumentException('Vai trò không tồn tại hoặc đã bị vô hiệu hóa.');
+            }
+
+            $update = $this->pdo->prepare(
+                'UPDATE lumicine_users SET role = :role WHERE id = :id'
+            );
+            $update->execute(['role' => $role, 'id' => $accountId]);
+
+            $removePreviousRole = $this->pdo->prepare(
+                'DELETE ur
+                 FROM lumicine_user_roles ur
+                 INNER JOIN lumicine_roles r ON r.id = ur.role_id
+                 WHERE ur.user_id = :user_id AND r.code = :previous_role'
+            );
+            $removePreviousRole->execute([
+                'user_id' => $accountId,
+                'previous_role' => (string) $accountRow['role'],
+            ]);
+
+            $assignRole = $this->pdo->prepare(
+                'INSERT IGNORE INTO lumicine_user_roles (user_id, role_id)
+                 VALUES (:user_id, :role_id)'
+            );
+            $assignRole->execute(['user_id' => $accountId, 'role_id' => (int) $roleId]);
+
+            $activity = $this->pdo->prepare(
+                'INSERT INTO lumicine_activity_logs
+                    (user_id, action, entity_type, entity_id, old_values, new_values, ip_address)
+                 VALUES
+                    (:user_id, \'employee_account.role_changed\', \'user\', :entity_id,
+                     :old_values, :new_values, :ip_address)'
+            );
+            $activity->execute([
+                'user_id' => $currentUserId,
+                'entity_id' => (string) $accountId,
+                'old_values' => json_encode(
+                    ['role' => (string) $accountRow['role']],
+                    JSON_UNESCAPED_UNICODE
+                ),
+                'new_values' => json_encode(['role' => $role], JSON_UNESCAPED_UNICODE),
+                'ip_address' => $_SERVER['REMOTE_ADDR'] ?? null,
+            ]);
+
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
         }
     }
 
