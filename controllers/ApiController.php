@@ -147,7 +147,7 @@ class ApiController
                         'search' => $search,
                         'page' => $page,
                         'perPage' => $perPage,
-                    ]);
+                    ], $scopeDepartmentIds, $scopeEmployeeIds);
                     $this->respond($result);
                 }
 

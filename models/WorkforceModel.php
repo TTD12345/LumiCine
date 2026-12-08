@@ -46,7 +46,12 @@ class WorkforceModel extends BaseModel
         return $statement->fetchAll();
     }
 
-    public function searchNotifications(int $userId, array $filters): array
+    public function searchNotifications(
+        int $userId,
+        array $filters,
+        ?array $departmentIds = null,
+        ?array $employeeIds = null
+    ): array
     {
         $categoryTypes = [
             'schedule' => ['schedule', 'schedule_updated', 'schedule_cancelled'],
@@ -101,12 +106,12 @@ class WorkforceModel extends BaseModel
         $statsParameters = [];
         $statsWhere = '1=1';
         if ($departmentIds !== null || $employeeIds !== null) {
-            $statsWhere = substr($this->employeeScopeClause(
+            $statsWhere .= $this->employeeScopeClause(
                 'e',
                 $departmentIds ?? [],
                 $employeeIds ?? [],
                 $statsParameters
-            ), 5);
+            );
         }
         $statsStatement = $this->pdo->prepare(
             'SELECT COUNT(*) AS total,

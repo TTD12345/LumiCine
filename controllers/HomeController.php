@@ -99,7 +99,7 @@ class HomeController
             $scopeDepartmentIds,
             $scopeEmployeeIds
         );
-        $roleLabel = self::ROLE_LABELS[$currentUser['role']];
+        $roleLabel = $this->roleLabel($currentUser, $workforce, $employeeId);
         $csrfToken = $this->csrfToken();
         require_once PATH_VIEW . 'admin.php';
     }
@@ -121,7 +121,7 @@ class HomeController
             $this->showEmployeeMappingRequired();
             return;
         }
-        $roleLabel = self::ROLE_LABELS[$currentUser['role']];
+        $roleLabel = $this->roleLabel($currentUser, $workforce, $employeeId);
         $hasEmployeePortal = $this->hasEmployeePortalAccess($permissionCodes);
         $managementLandingAction = $this->managementLandingAction($permissionCodes);
         $csrfToken = $this->csrfToken();
@@ -211,7 +211,7 @@ class HomeController
             || !in_array('timesheet.self.view', $permissionCodes, true)
             ? ['records' => [], 'summary' => ['work_days' => 0, 'overtime_minutes' => 0, 'leave_days' => 0]]
             : $workforce->employeeTimesheet($employeeId, $employeeMonth, $employeeYear);
-        $roleLabel = self::ROLE_LABELS[$currentUser['role']];
+        $roleLabel = $this->roleLabel($currentUser, $workforce, $employeeId);
         $hasEmployeePortal = true;
         $managementLandingAction = $this->managementLandingAction($permissionCodes);
         $csrfToken = $this->csrfToken();
@@ -228,7 +228,7 @@ class HomeController
             return;
         }
 
-        $roleLabel = self::ROLE_LABELS[$currentUser['role']];
+        $roleLabel = $this->roleLabel($currentUser);
         $csrfToken = $this->csrfToken();
         require PATH_VIEW . 'notifications.php';
     }
@@ -359,7 +359,7 @@ class HomeController
         $scheduleDepartments = $section === 'schedule'
             ? $workforce->listDepartments($scopeDepartmentIds)
             : [];
-        $roleLabel = self::ROLE_LABELS[$currentUser['role']];
+        $roleLabel = $this->roleLabel($currentUser, $workforce, $employeeId);
         $csrfToken = $this->csrfToken();
         require_once PATH_VIEW . 'admin_section.php';
     }
@@ -527,6 +527,33 @@ class HomeController
         $user['initials'] = $initials !== '' ? $initials : 'LC';
 
         return $user;
+    }
+
+    private function roleLabel(
+        array $user,
+        ?WorkforceModel $workforce = null,
+        ?int $employeeId = null
+    ): string {
+        $role = $user['role'];
+        $roleLabel = self::ROLE_LABELS[$role];
+
+        $workforce = $workforce ?? new WorkforceModel();
+        if ($employeeId === null) {
+            $employeeId = $workforce->findEmployeeIdByUserEmployeeId(
+                isset($user['employee_id']) ? (int) $user['employee_id'] : null
+            ) ?? $workforce->findEmployeeIdByCode(
+                isset($user['employee_code']) && is_string($user['employee_code'])
+                    ? $user['employee_code']
+                    : null
+            );
+        }
+        if ($employeeId === null) {
+            return $roleLabel;
+        }
+
+        $position = trim((string) ($workforce->employeePosition($employeeId) ?? ''));
+
+        return $position !== '' ? $position : $roleLabel;
     }
 
     private function csrfToken(): string
