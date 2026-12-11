@@ -38,5 +38,8 @@ match ($action) {
     'login' => (new HomeController())->login(),
     'logout' => (new HomeController())->logout(),
     'api' => (new ApiController())->handle(),
+    'ai-api' => (new AiController())->handle(),
+    'ai-permissions' => (new HomeController())->aiPermissions(),
+    'ai-dashboard' => (new HomeController())->aiDashboard(),
     default => http_response_code(404),
 };

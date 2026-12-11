@@ -108,6 +108,7 @@ $attendanceSummary = !$hasPermission('attendance.self.view')
             <?php if ($hasPermission('leave.self.view') || $hasPermission('overtime.self.view')): ?><a class="employee-nav-link <?= $isRequests ? 'active' : '' ?>" href="?action=requests"><i class="bi bi-inboxes"></i><span>Đơn của tôi</span></a><?php endif; ?>
             <?php if ($hasPermission('notifications.self')): ?><a class="employee-nav-link <?= $isNotifications ? 'active' : '' ?>" href="<?= $escape($notificationTarget) ?>"><i class="bi bi-bell"></i><span>Thông báo</span></a><?php endif; ?>
             <?php if ($hasPermission('profile.self.view')): ?><a class="employee-nav-link <?= $isProfile ? 'active' : '' ?>" href="?action=profile"><i class="bi bi-person-circle"></i><span>Hồ sơ cá nhân</span></a><?php endif; ?>
+            <?php if ($hasAiChat): ?><a class="employee-nav-link" href="index.php?action=ai-dashboard"><i class="bi bi-stars"></i><span>Trợ lý AI</span></a><?php endif; ?>
             <p class="nav-caption nav-caption-spaced">LỊCH LÀM VIỆC</p>
             <?php if ($hasPermission('dashboard.view')): ?><a class="employee-nav-link <?= $isSchedule ? 'active' : '' ?>" href="?action=schedule"><i class="bi bi-calendar-week"></i><span>Lịch/ca của tôi</span></a><?php endif; ?>
         </nav>

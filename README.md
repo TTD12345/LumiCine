@@ -33,6 +33,12 @@ LumiCine/
 └── package.json
 ```
 
+## Trợ lý AI
+
+Người có quyền `ai.chat.use` có thể trò chuyện với Gemini tại `index.php?action=ai-dashboard`. Người dùng cần đồng ý trước khi câu hỏi được gửi đi; nội dung hội thoại chỉ giữ trên trang hiện tại và nhật ký lưu mã băm câu hỏi, không lưu nguyên văn. Không nhập dữ liệu cá nhân hoặc nhạy cảm. Chatbot không truy cập hồ sơ HRM; phân tích tổng hợp vẫn yêu cầu quyền và consent riêng.
+
+Đặt `GEMINI_API_KEY` trong môi trường chạy PHP để bật trả lời từ Gemini. Nếu chưa cấu hình, API trả trạng thái lỗi nhà cung cấp thay vì giả lập câu trả lời.
+
 ## Cấu hình database hiện có
 
 Ứng dụng mặc định kết nối MySQL `data_employments` trên `localhost:3306` bằng user `root` không mật khẩu, phù hợp cấu hình Laragon hiện tại. Có thể cấu hình lại bằng các biến môi trường `LUMICINE_DB_NAME`, `LUMICINE_DB_HOST`, `LUMICINE_DB_PORT`, `LUMICINE_DB_USERNAME` và `LUMICINE_DB_PASSWORD`. PHP cần bật extension `PDO_MYSQL`.
@@ -168,7 +174,21 @@ php tests\SchedulePlanningEngineTest.php
 
 Các test này xác nhận ma trận của chín role, kết quả HTTP `200`/`403`, quyền grant/deny, giới hạn resource theo employee/department scope và dữ liệu trả về. `RbacMultiRoleTest.php` kiểm tra hợp đồng migration, tổng hợp role/quyền và giao diện chọn nhiều role. Test API dùng test double nên không thay thế integration test với MySQL đã chạy migrations.
 
-`tests/RbacSalaryLockMySqlIntegrationTest.php` chạy API, `AuthorizationModel` và `HrmModulesModel` thật trên MySQL 8.4.3 tại `127.0.0.1:33306`, dùng database riêng `lumicine_rbac_salary_test`. Test áp dụng migration nhiều role và kiểm tra unique cặp, bỏ unique riêng, backfill/giữ role hiện có, tổng hợp quyền nhưng không nới scope, cùng với chặn tự khóa, transaction đã commit, `SELECT ... FOR UPDATE` và các request khóa đồng thời. Runner yêu cầu `LUMICINE_TEST_MYSQL_CONFIRM=YES` và xác minh datadir; chỉ đặt `LUMICINE_TEST_MYSQL_RESET=YES` với MySQL test cô lập có thể xóa vì tùy chọn này tạo lại database test được chỉ định.
+`tests/RbacSalaryLockMySqlIntegrationTest.php` chạy API, `AuthorizationModel` và `HrmModulesModel` thật trên MySQL test cô lập được chọn bằng biến môi trường. Test áp dụng migration nhiều role và kiểm tra unique cặp, bỏ unique riêng, backfill/giữ role hiện có, tổng hợp quyền nhưng không nới scope, cùng với chặn tự khóa, chặn chỉnh sửa/xóa/mở khóa trái phép, transaction đã commit, `SELECT ... FOR UPDATE` và các request khóa đồng thời. Runner yêu cầu `LUMICINE_TEST_MYSQL_CONFIRM=YES` và xác minh database test khác database ứng dụng; `LUMICINE_TEST_MYSQL_RESET=YES` chỉ được dùng để tạo lại database test đã xác nhận.
+
+Chạy salary-lock integration trên MySQL test cô lập:
+
+```powershell
+$env:LUMICINE_TEST_MYSQL_CONFIRM="YES"
+$env:LUMICINE_TEST_MYSQL_HOST="127.0.0.1"
+$env:LUMICINE_TEST_MYSQL_PORT="3306"
+$env:LUMICINE_TEST_MYSQL_DATABASE="lumicine_rbac_salary_test"
+$env:LUMICINE_TEST_MYSQL_USERNAME="root"
+$env:LUMICINE_TEST_MYSQL_PASSWORD=""
+php tests\RbacSalaryLockMySqlIntegrationTest.php
+```
+
+Database test bắt buộc có tên chứa `_test`/`test_` và phải khác `LUMICINE_DB_NAME` hoặc database ứng dụng mặc định. Test không dùng `LUMICINE_DB_*` của ứng dụng; quá trình con của test được ánh xạ sang database test đã xác nhận.
 
 API lương và báo cáo được tách quyền:
 

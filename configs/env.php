@@ -28,3 +28,11 @@ define('DB_OPTIONS', [
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     PDO::ATTR_EMULATE_PREPARES => false,
 ]);
+
+define('GEMINI_API_KEY', getenv('GEMINI_API_KEY') ?: '');
+define('GEMINI_MODEL', in_array(
+    getenv('GEMINI_MODEL') ?: 'gemini-3.5-flash-lite',
+    ['gemini-2.5-flash', 'gemini-2.5-flash-lite'],
+    true
+) ? 'gemini-3.5-flash-lite' : (getenv('GEMINI_MODEL') ?: 'gemini-3.5-flash-lite'));
+define('GEMINI_TIMEOUT_SECONDS', getenv('GEMINI_TIMEOUT_SECONDS') ?: '30');
