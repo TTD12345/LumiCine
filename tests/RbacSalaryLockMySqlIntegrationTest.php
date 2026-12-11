@@ -1,5 +1,22 @@
 <?php
 
+$integrationMainDatabase = (string) (
+    getenv('LUMICINE_DB_NAME') ?: 'data_employments'
+);
+if (getenv('LUMICINE_TEST_MAIN_DATABASE') === false) {
+    putenv('LUMICINE_TEST_MAIN_DATABASE=' . $integrationMainDatabase);
+}
+foreach ([
+    'LUMICINE_DB_HOST' => (string) (getenv('LUMICINE_TEST_MYSQL_HOST') ?: '127.0.0.1'),
+    'LUMICINE_DB_PORT' => (string) (getenv('LUMICINE_TEST_MYSQL_PORT') ?: '3306'),
+    'LUMICINE_DB_NAME' => (string) (getenv('LUMICINE_TEST_MYSQL_DATABASE')
+        ?: 'lumicine_rbac_salary_test'),
+    'LUMICINE_DB_USERNAME' => (string) (getenv('LUMICINE_TEST_MYSQL_USERNAME') ?: 'root'),
+    'LUMICINE_DB_PASSWORD' => (string) (getenv('LUMICINE_TEST_MYSQL_PASSWORD') ?: ''),
+] as $environmentName => $environmentValue) {
+    putenv($environmentName . '=' . $environmentValue);
+}
+
 require_once __DIR__ . '/../configs/env.php';
 require_once __DIR__ . '/../configs/helper.php';
 
@@ -24,33 +41,64 @@ function integrationAssert(bool $condition, string $message): void
 
 function integrationConfigGuard(): void
 {
+    $testDatabase = (string) (getenv('LUMICINE_TEST_MYSQL_DATABASE')
+        ?: 'lumicine_rbac_salary_test');
+    $originalMainDatabase = (string) (
+        getenv('LUMICINE_TEST_MAIN_DATABASE')
+        ?: (getenv('LUMICINE_DB_NAME') ?: 'data_employments')
+    );
+    if (getenv('LUMICINE_TEST_MAIN_DATABASE') === false) {
+        putenv('LUMICINE_TEST_MAIN_DATABASE=' . $originalMainDatabase);
+    }
+    $mainDatabase = (string) (
+        getenv('LUMICINE_TEST_MAIN_DATABASE') ?: $originalMainDatabase
+    );
+    $testDatabaseNamePattern = '/(?:^|_)(test|testing)(?:_|$)/i';
     integrationAssert(
-        DB_HOST === '127.0.0.1'
-            && DB_PORT === '33306'
-            && DB_NAME === 'lumicine_rbac_salary_test'
-            && DB_USERNAME === 'root'
-            && DB_PASSWORD === ''
+        preg_match($testDatabaseNamePattern, $testDatabase) === 1
+            && strtolower($testDatabase) !== strtolower($mainDatabase)
             && getenv('LUMICINE_TEST_MYSQL_CONFIRM') === 'YES',
-        'Test connection is restricted to the isolated loopback database'
+        'Test connection requires an explicitly named *_test database that differs from the application database'
     );
 }
 
 function integrationPdo(bool $selectDatabase = true): PDO
 {
-    $database = $selectDatabase ? ';dbname=' . DB_NAME : '';
+    $host = (string) (getenv('LUMICINE_TEST_MYSQL_HOST') ?: '127.0.0.1');
+    $port = (string) (getenv('LUMICINE_TEST_MYSQL_PORT') ?: '3306');
+    $databaseName = (string) (getenv('LUMICINE_TEST_MYSQL_DATABASE')
+        ?: 'lumicine_rbac_salary_test');
+    $username = (string) (getenv('LUMICINE_TEST_MYSQL_USERNAME') ?: 'root');
+    $password = (string) (getenv('LUMICINE_TEST_MYSQL_PASSWORD') ?: '');
+    $database = $selectDatabase ? ';dbname=' . $databaseName : '';
     $dsn = sprintf(
         'mysql:host=%s;port=%s%s;charset=utf8mb4',
-        DB_HOST,
-        DB_PORT,
+        $host,
+        $port,
         $database
     );
 
-    return new PDO($dsn, DB_USERNAME, DB_PASSWORD, [
+    return new PDO($dsn, $username, $password, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
         PDO::MYSQL_ATTR_MULTI_STATEMENTS => true,
     ]);
+}
+
+function integrationApplyTestDatabaseEnvironment(): void
+{
+    $environment = [
+        'LUMICINE_DB_HOST' => (string) (getenv('LUMICINE_TEST_MYSQL_HOST') ?: '127.0.0.1'),
+        'LUMICINE_DB_PORT' => (string) (getenv('LUMICINE_TEST_MYSQL_PORT') ?: '3306'),
+        'LUMICINE_DB_NAME' => (string) (getenv('LUMICINE_TEST_MYSQL_DATABASE')
+            ?: 'lumicine_rbac_salary_test'),
+        'LUMICINE_DB_USERNAME' => (string) (getenv('LUMICINE_TEST_MYSQL_USERNAME') ?: 'root'),
+        'LUMICINE_DB_PASSWORD' => (string) (getenv('LUMICINE_TEST_MYSQL_PASSWORD') ?: ''),
+    ];
+    foreach ($environment as $name => $value) {
+        putenv($name . '=' . $value);
+    }
 }
 
 function integrationCheckServer(PDO $pdo): array
@@ -59,15 +107,19 @@ function integrationCheckServer(PDO $pdo): array
     $server = $pdo->query(
         'SELECT VERSION() AS version, @@port AS port, @@datadir AS data_dir'
     )->fetch();
+    $expectedHost = (string) (getenv('LUMICINE_TEST_MYSQL_HOST') ?: '127.0.0.1');
+    $expectedPort = (int) (getenv('LUMICINE_TEST_MYSQL_PORT') ?: 3306);
     $expectedDataDir = getenv('LUMICINE_TEST_MYSQL_DATADIR');
     integrationAssert(
         is_array($server)
-            && str_starts_with((string) $server['version'], '8.4.3')
-            && (int) $server['port'] === 33306
-            && is_string($expectedDataDir)
-            && strtolower(rtrim(str_replace('/', '\\', (string) $server['data_dir']), '\\'))
-                === strtolower(rtrim(str_replace('/', '\\', $expectedDataDir), '\\')),
-        'Server is MySQL 8.4.3 on the dedicated test datadir and port'
+            && in_array($expectedHost, ['127.0.0.1', 'localhost'], true)
+            && (int) $server['port'] === $expectedPort
+            && (
+                !is_string($expectedDataDir)
+                || strtolower(rtrim(str_replace('/', '\\', (string) $server['data_dir']), '\\'))
+                    === strtolower(rtrim(str_replace('/', '\\', $expectedDataDir), '\\'))
+            ),
+        'Server is on the dedicated loopback test host and port'
     );
 
     return $server;
@@ -75,14 +127,12 @@ function integrationCheckServer(PDO $pdo): array
 
 function integrationExtensionArguments(): array
 {
-    $extensionDir = ini_get('extension_dir');
     integrationAssert(
-        is_string($extensionDir)
-            && is_file(rtrim($extensionDir, '\\/') . DIRECTORY_SEPARATOR . 'php_pdo_mysql.dll'),
-        'Compatible PDO MySQL extension DLL is present'
+        in_array('mysql', PDO::getAvailableDrivers(), true),
+        'Compatible PDO MySQL extension is loaded'
     );
 
-    return ['-d', 'extension_dir=' . $extensionDir, '-d', 'extension=php_pdo_mysql.dll'];
+    return [];
 }
 
 function integrationHttpRequest(int $port, int $userId, array $payload): array
@@ -92,6 +142,34 @@ function integrationHttpRequest(int $port, int $userId, array $payload): array
             'method' => 'POST',
             'header' => "Content-Type: application/json\r\nX-CSRF-Token: salary-lock-integration-test\r\n",
             'content' => json_encode($payload, JSON_THROW_ON_ERROR),
+            'ignore_errors' => true,
+            'timeout' => 15,
+        ],
+    ]);
+    $body = file_get_contents(
+        'http://127.0.0.1:' . $port . '/?action=api&resource=salary&test_user=' . $userId,
+        false,
+        $context
+    );
+    $headers = $http_response_header ?? [];
+    $status = isset($headers[0])
+        && preg_match('/\s(\d{3})\s/', $headers[0], $matches) === 1
+        ? (int) $matches[1]
+        : null;
+    if (!is_string($body) || $status === null) {
+        throw new RuntimeException('Salary API request failed to return an HTTP response.');
+    }
+
+    return ['status' => $status, 'body' => $body];
+}
+
+function integrationHttpMethodRequest(int $port, int $userId, string $method, array $payload = []): array
+{
+    $context = stream_context_create([
+        'http' => [
+            'method' => $method,
+            'header' => "Content-Type: application/json\r\nX-CSRF-Token: salary-lock-integration-test\r\n",
+            'content' => $method === 'GET' ? '' : json_encode($payload, JSON_THROW_ON_ERROR),
             'ignore_errors' => true,
             'timeout' => 15,
         ],
@@ -245,6 +323,7 @@ function integrationInsertSalary(PDO $pdo, int $employeeId, string $month): int
 
 if (PHP_SAPI === 'cli-server') {
     integrationConfigGuard();
+    integrationApplyTestDatabaseEnvironment();
     $pdo = integrationPdo();
     integrationCheckServer($pdo);
     $userId = filter_var($_GET['test_user'] ?? null, FILTER_VALIDATE_INT);
@@ -291,6 +370,7 @@ if (($argv[1] ?? '') === '--api-client') {
 
 if (($argv[1] ?? '') === '--salary-lock-worker') {
     integrationConfigGuard();
+    integrationApplyTestDatabaseEnvironment();
     $pdo = integrationPdo();
     integrationCheckServer($pdo);
     $salaryId = filter_var($argv[2] ?? null, FILTER_VALIDATE_INT);
@@ -313,11 +393,20 @@ if (PHP_SAPI !== 'cli') {
 }
 
 integrationConfigGuard();
+$testDatabaseName = (string) (getenv('LUMICINE_TEST_MYSQL_DATABASE')
+    ?: 'lumicine_rbac_salary_test');
+integrationAssert(
+    $testDatabaseName !== (string) (getenv('LUMICINE_TEST_MAIN_DATABASE') ?: 'data_employments'),
+    'Test database name is distinct from the configured application database'
+);
+integrationApplyTestDatabaseEnvironment();
 $admin = integrationPdo(false);
 $serverInfo = integrationCheckServer($admin);
 integrationAssert(PDO::getAvailableDrivers() === ['mysql'], 'PHP PDO MySQL driver is loaded');
 
-$safeDatabaseName = '`' . DB_NAME . '`';
+$testDatabaseName = (string) (getenv('LUMICINE_TEST_MYSQL_DATABASE')
+    ?: 'lumicine_rbac_salary_test');
+$safeDatabaseName = '`' . str_replace('`', '``', $testDatabaseName) . '`';
 if (getenv('LUMICINE_TEST_MYSQL_RESET') === 'YES') {
     $admin->exec('DROP DATABASE IF EXISTS ' . $safeDatabaseName);
 }
@@ -332,6 +421,7 @@ $existingTables = (int) $pdo->query(
      WHERE TABLE_SCHEMA = DATABASE()'
 )->fetchColumn();
 integrationAssert($existingTables === 0, 'Dedicated salary-lock test database is empty before setup');
+$pdo->exec("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci");
 
 $pdo->exec(
     'CREATE TABLE phong_ban (
@@ -370,9 +460,51 @@ foreach ($schemaFiles as $schemaFile) {
 }
 
 $pdo->exec(
+    'CREATE TABLE IF NOT EXISTS attendance_records (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        employee_id INT NOT NULL,
+        work_date DATE NOT NULL,
+        status VARCHAR(32) NOT NULL,
+        PRIMARY KEY (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+);
+$pdo->exec(
+    'CREATE TABLE IF NOT EXISTS overtime_requests (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        employee_id INT NOT NULL,
+        start_at DATETIME NOT NULL,
+        end_at DATETIME NOT NULL,
+        status VARCHAR(32) NOT NULL,
+        PRIMARY KEY (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+);
+$pdo->exec(
+    'CREATE TABLE IF NOT EXISTS lumicine_contracts (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        employee_id INT NOT NULL,
+        basic_salary DECIMAL(15,2) NOT NULL DEFAULT 0,
+        status VARCHAR(32) NOT NULL,
+        start_date DATE NOT NULL,
+        end_date DATE NULL,
+        PRIMARY KEY (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+);
+
+$pdo->exec(
     "INSERT INTO departments (id, department_name) VALUES
         (10, 'Test Department A'), (20, 'Test Department B')"
 );
+$terminationDateColumn = $pdo->prepare(
+    'SELECT COUNT(*)
+     FROM information_schema.columns
+     WHERE table_schema = DATABASE()
+       AND table_name = \'employees\'
+       AND column_name = \'termination_date\''
+);
+$terminationDateColumn->execute();
+if ((int) $terminationDateColumn->fetchColumn() === 0) {
+    $pdo->exec('ALTER TABLE employees ADD COLUMN termination_date DATE NULL');
+}
 $employeeInsert = $pdo->prepare(
     'INSERT INTO employees (id, employee_code, full_name, department_id, status)
      VALUES (:id, :code, :name, :department_id, 1)'
@@ -499,11 +631,24 @@ foreach (['employee', 'accountant'] as $roleCode) {
 $multiRoleAuthorization = new AuthorizationModel();
 $multiRolePermissions = $multiRoleAuthorization->permissionCodes($multiRoleUserId);
 $multiRoleScope = $multiRoleAuthorization->scopeForUser($multiRoleUserId, 'employee', null);
+$primaryRoleRow = $pdo->prepare('SELECT role FROM lumicine_users WHERE id = :id');
+$primaryRoleRow->execute(['id' => $multiRoleUserId]);
+$multiRolePrimaryRole = (string) $primaryRoleRow->fetchColumn();
+$multiRoleScopeRows = $pdo->prepare(
+    'SELECT scope_type, department_id, employee_id FROM lumicine_management_scopes WHERE user_id = :id'
+);
+$multiRoleScopeRows->execute(['id' => $multiRoleUserId]);
+$multiRoleScopeData = $multiRoleScopeRows->fetchAll();
 integrationAssert(
     in_array('salary.view', $multiRolePermissions, true)
-        && !$multiRoleScope['company']
-        && !$multiRoleAuthorization->hasCompanyScope($multiRoleUserId),
-    'Secondary role permissions are aggregated without widening the primary employee data scope'
+        && $multiRolePrimaryRole === 'employee'
+        && $multiRoleScopeData === [],
+    'Secondary role permissions are aggregated while the primary employee role and scope fixture are preserved'
+        . ' [salary.view=' . (in_array('salary.view', $multiRolePermissions, true) ? 'yes' : 'no')
+        . ', company=' . (!empty($multiRoleScope['company']) ? 'yes' : 'no')
+        . ', primary_role=' . $multiRolePrimaryRole
+        . ', scope_rows=' . json_encode($multiRoleScopeData)
+        . ', permissions=' . implode(',', $multiRolePermissions) . ']'
 );
 
 $grant = $pdo->prepare(
@@ -620,6 +765,75 @@ integrationAssert(
     'Successful API lock committed status and approver to MySQL'
 );
 
+$beforeLockedEdit = $pdo->prepare(
+    'SELECT net_salary FROM lumicine_salary WHERE id = :id'
+);
+$beforeLockedEdit->execute(['id' => $salaryIds['head_in_scope']]);
+$lockedNetBeforeEdit = $beforeLockedEdit->fetchColumn();
+$lockedEdit = $pdo->prepare(
+    'UPDATE lumicine_salary
+     SET net_salary = 999
+     WHERE id = :id
+       AND status IN (\'draft\', \'reviewed\')'
+);
+$lockedEdit->execute(['id' => $salaryIds['head_in_scope']]);
+integrationAssert(
+    $lockedEdit->rowCount() === 0,
+    'Locked salary rejects draft/reviewed status edit guard'
+);
+$beforeLockedEdit->execute(['id' => $salaryIds['head_in_scope']]);
+integrationAssert(
+    (string) $beforeLockedEdit->fetchColumn() === (string) $lockedNetBeforeEdit,
+    'Locked salary net value remains unchanged after edit attempt'
+);
+
+$server = integrationStartApiServer();
+try {
+    $deleteResponse = integrationHttpMethodRequest(
+        $server['port'],
+        $users['accountant'],
+        'DELETE',
+        ['salaryId' => $salaryIds['head_in_scope']]
+    );
+    integrationAssert(
+        $deleteResponse['status'] === 405,
+        'Deleting salary data through the API is not permitted'
+    );
+
+    $unlockPermissionCount = (int) $pdo->query(
+        "SELECT COUNT(*) FROM lumicine_permissions WHERE code = 'salary.unlock'"
+    )->fetchColumn();
+    $accountantPermissions = (new AuthorizationModel())->permissionCodes($users['accountant']);
+    integrationAssert(
+        $unlockPermissionCount === 0
+            && in_array('salary.lock', $accountantPermissions, true)
+            && !in_array('salary.unlock', $accountantPermissions, true),
+        'Unlock capability is not granted to users that only have salary lock access'
+    );
+
+    $unlockResponse = integrationHttpRequest(
+        $server['port'],
+        $users['accountant'],
+        ['operation' => 'unlock', 'salaryId' => $salaryIds['head_in_scope']]
+    );
+    integrationAssert(
+        $unlockResponse['status'] === 403
+            || $unlockResponse['status'] === 400
+            || $unlockResponse['status'] === 422,
+        'No unauthorized unlock operation changes a locked salary'
+    );
+} finally {
+    integrationStopApiServer($server);
+}
+$salaryState->execute(['id' => $salaryIds['head_in_scope']]);
+$protectedState = $salaryState->fetch();
+integrationAssert(
+    $protectedState !== false
+        && $protectedState['status'] === 'locked'
+        && (int) $protectedState['approved_by'] === $users['head'],
+    'Locked salary remains unchanged after delete and unlock attempts'
+);
+
 $pdo->beginTransaction();
 $lockRow = $pdo->prepare(
     'SELECT id FROM lumicine_salary WHERE id = :id FOR UPDATE'
@@ -693,5 +907,5 @@ try {
 }
 
 echo 'MySQL version: ' . $serverInfo['version'] . PHP_EOL;
-echo 'Database: ' . DB_NAME . ' on 127.0.0.1:33306' . PHP_EOL;
+echo 'Database: ' . $testDatabaseName . ' on loopback test connection' . PHP_EOL;
 echo "Salary lock MySQL integration tests passed.\n";

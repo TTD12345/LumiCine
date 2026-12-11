@@ -102,10 +102,12 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
             <?php if ($hasAnyPermission(['recruitment.view', 'recruitment.manage', 'recruitment.propose', 'recruitment.review', 'recruitment.approve'])): ?><a class="nav-link <?= $section === 'recruitment' ? 'active' : '' ?>" href="?action=admin-recruitment"><i class="bi bi-person-workspace"></i><span><?= $escape($recruitmentMenuLabel) ?></span></a><?php endif; ?>
             <?php if ($hasAnyPermission(['attendance.view'])): ?><a class="nav-link" href="?action=admin-summary"><i class="bi bi-clipboard-data"></i><span>Tổng hợp công</span></a><?php endif; ?>
             <?php if ($hasAnyPermission(['reports.view'])): ?><a class="nav-link <?= $section === 'reports' ? 'active' : '' ?>" href="?action=admin-reports"><i class="bi bi-bar-chart-line"></i><span>Báo cáo thống kê</span></a><?php endif; ?>
+            <?php if ($hasAiChat): ?><a class="nav-link" href="index.php?action=ai-dashboard"><i class="bi bi-stars"></i><span>Trợ lý AI</span></a><?php endif; ?>
         </nav>
         <p class="nav-caption nav-caption-settings">HỆ THỐNG</p>
         <nav class="nav flex-column sidebar-nav">
             <?php if ($hasAnyPermission(['settings.manage'])): ?><a class="nav-link <?= $section === 'settings' ? 'active' : '' ?>" href="?action=admin-settings"><i class="bi bi-gear"></i><span>Cài đặt</span></a><?php endif; ?>
+            <?php if ($hasAnyPermission(['permissions.manage'])): ?><a class="nav-link" href="index.php?action=ai-permissions"><i class="bi bi-shield-lock"></i><span>Quyền AI</span></a><?php endif; ?>
             <?php if ($hasEmployeePortal): ?><a class="nav-link" href="index.php?action=dashboard"><i class="bi bi-person-workspace"></i><span>Trang Nhân viên</span></a><?php endif; ?>
         </nav>
         <div class="sidebar-bottom">
