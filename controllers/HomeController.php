@@ -91,6 +91,7 @@ class HomeController
             )));
         $hasEmployeePortal = $employeeId !== null
             && $this->hasEmployeePortalAccess($permissionCodes);
+        $hasAiChat = (new AiPermissionModel())->hasPermission((int) $currentUser['id'], 'ai.chat.use');
         $managementLandingAction = $this->managementLandingAction($permissionCodes);
         $payrollStartDay = $workforce->payrollStartDay();
         $employees = $workforce->attendanceReport(
@@ -123,6 +124,7 @@ class HomeController
         }
         $roleLabel = $this->roleLabel($currentUser, $workforce, $employeeId);
         $hasEmployeePortal = $this->hasEmployeePortalAccess($permissionCodes);
+        $hasAiChat = (new AiPermissionModel())->hasPermission((int) $currentUser['id'], 'ai.chat.use');
         $managementLandingAction = $this->managementLandingAction($permissionCodes);
         $csrfToken = $this->csrfToken();
         require_once PATH_VIEW . 'attendance.php';
@@ -224,23 +226,31 @@ class HomeController
         $currentUser = $this->requireUser();
         $authorization = new AuthorizationModel();
         $permissionCodes = $authorization->permissionCodes((int) $currentUser['id']);
-        $aiPermissions = new AiPermissionModel();
-        $hasChat = $aiPermissions->hasPermission((int) $currentUser['id'], 'ai.chat.use');
-        $hasAnalytics = $aiPermissions->hasPermission((int) $currentUser['id'], 'ai.analytics.attendance')
-            || $aiPermissions->hasPermission((int) $currentUser['id'], 'ai.analytics.leave')
-            || $aiPermissions->hasPermission((int) $currentUser['id'], 'ai.analytics.overtime');
-        if (!$hasChat) {
+        if (!(new AiPermissionModel())->hasPermission((int) $currentUser['id'], 'ai.chat.use')) {
             $this->showForbidden();
             return;
         }
 
-        $canViewAnalytics = $hasAnalytics && in_array('reports.view', $permissionCodes, true);
-        $roleLabel = $this->roleLabel($currentUser);
-        $canShowNotifications = in_array('notifications.self', $permissionCodes, true);
-        $hasEmployeePortal = false;
-        $managementLandingAction = $this->managementLandingAction($permissionCodes);
-        $csrfToken = $this->csrfToken();
-        require_once PATH_VIEW . 'ai_dashboard.php';
+        $workforce = new WorkforceModel();
+        $employeeId = $workforce->findEmployeeIdByUserEmployeeId(
+            isset($currentUser['employee_id']) ? (int) $currentUser['employee_id'] : null
+        ) ?? $workforce->findEmployeeIdByCode($currentUser['employee_code'] ?? null);
+        if (
+            $employeeId !== null
+            && in_array('dashboard.view', $permissionCodes, true)
+            && $this->hasEmployeePortalAccess($permissionCodes)
+        ) {
+            header('Location: index.php?action=dashboard');
+            exit;
+        }
+
+        $target = $this->managementLandingAction($permissionCodes);
+        if ($target === null) {
+            $this->showForbidden();
+            return;
+        }
+        header('Location: index.php?action=' . rawurlencode($target));
+        exit;
     }
 
     public function aiPermissions(): void
@@ -261,6 +271,7 @@ class HomeController
         $aiUsers = $aiPermissions->listUsers();
         $roleLabel = $this->roleLabel($currentUser);
         $hasEmployeePortal = false;
+        $hasAiChat = (new AiPermissionModel())->hasPermission((int) $currentUser['id'], 'ai.chat.use');
         $canShowNotifications = in_array('notifications.self', $permissionCodes, true);
         $managementLandingAction = $this->managementLandingAction($permissionCodes);
         $csrfToken = $this->csrfToken();
@@ -279,6 +290,7 @@ class HomeController
 
         $homeUrl = 'index.php?action=' . $this->notificationHomeAction($permissionCodes);
         $roleLabel = $this->roleLabel($currentUser);
+        $hasAiChat = (new AiPermissionModel())->hasPermission((int) $currentUser['id'], 'ai.chat.use');
         $csrfToken = $this->csrfToken();
         require PATH_VIEW . 'notifications.php';
     }

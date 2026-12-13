@@ -83,6 +83,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="assets/css/hrm.css?v=<?= (int) filemtime(__DIR__ . '/../assets/css/hrm.css') ?>" rel="stylesheet">
+    <link href="assets/css/ai-chatbox.css?v=20261213" rel="stylesheet">
     <?php if ($isOvertime): ?><link href="assets/css/overtime.css?v=<?= (int) filemtime(__DIR__ . '/../assets/css/overtime.css') ?>" rel="stylesheet"><?php endif; ?>
     <?php if ($isSchedule): ?><link href="assets/css/schedule.css?v=<?= (int) filemtime(__DIR__ . '/../assets/css/schedule.css') ?>" rel="stylesheet"><?php endif; ?>
 </head>
@@ -102,7 +103,6 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
             <?php if ($hasAnyPermission(['recruitment.view', 'recruitment.manage', 'recruitment.propose', 'recruitment.review', 'recruitment.approve'])): ?><a class="nav-link <?= $section === 'recruitment' ? 'active' : '' ?>" href="?action=admin-recruitment"><i class="bi bi-person-workspace"></i><span><?= $escape($recruitmentMenuLabel) ?></span></a><?php endif; ?>
             <?php if ($hasAnyPermission(['attendance.view'])): ?><a class="nav-link" href="?action=admin-summary"><i class="bi bi-clipboard-data"></i><span>Tổng hợp công</span></a><?php endif; ?>
             <?php if ($hasAnyPermission(['reports.view'])): ?><a class="nav-link <?= $section === 'reports' ? 'active' : '' ?>" href="?action=admin-reports"><i class="bi bi-bar-chart-line"></i><span>Báo cáo thống kê</span></a><?php endif; ?>
-            <?php if ($hasAiChat): ?><a class="nav-link" href="index.php?action=ai-dashboard"><i class="bi bi-stars"></i><span>Trợ lý AI</span></a><?php endif; ?>
         </nav>
         <p class="nav-caption nav-caption-settings">HỆ THỐNG</p>
         <nav class="nav flex-column sidebar-nav">
@@ -882,6 +882,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
     </script>
 <?php endif; ?>
 <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container" aria-live="polite"></div>
+<?php require PATH_VIEW . 'ai_chat_widget.php'; ?>
 <?php require PATH_VIEW . 'api-config.php'; ?>
 <script>window.lumiCinePermissions = <?= json_encode(array_values($permissionCodes), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <script src="assets/js/admin-section.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/admin-section.js') ?>" defer></script>

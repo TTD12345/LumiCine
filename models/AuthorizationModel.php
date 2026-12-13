@@ -3,8 +3,8 @@
 class AuthorizationModel extends BaseModel
 {
     private const COMPANY_SCOPE_ROLES = ['director', 'hr'];
-    private const VIEW_ONLY_COMPANY_ROLES = ['chairman', 'accountant'];
-    private const DEPARTMENT_SCOPE_ROLES = ['department_head', 'department_deputy'];
+    private const VIEW_ONLY_COMPANY_ROLES = ['chairman', 'deputy_chairman', 'accountant'];
+    private const DEPARTMENT_SCOPE_ROLES = ['department_head', 'department_deputy', 'deputy_director'];
 
     public function hasPermission(int $userId, string $permissionCode): bool
     {

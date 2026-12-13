@@ -58,6 +58,7 @@ $statusFor = static function (array $employee): array {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="assets/css/hrm.css?v=<?= (int) filemtime(__DIR__ . '/../assets/css/hrm.css') ?>" rel="stylesheet">
     <link href="assets/css/overtime.css" rel="stylesheet">
+    <link href="assets/css/ai-chatbox.css?v=20261213" rel="stylesheet">
 </head>
 <body>
 <div class="app-shell">
@@ -384,6 +385,7 @@ $statusFor = static function (array $employee): array {
     };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<?php require PATH_VIEW . 'ai_chat_widget.php'; ?>
 <?php require PATH_VIEW . 'api-config.php'; ?>
 <script src="assets/js/attendance-calendar.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/attendance-calendar.js') ?>" defer></script>
 <script src="assets/js/attendance.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/attendance.js') ?>" defer></script>

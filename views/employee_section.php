@@ -92,6 +92,7 @@ $attendanceSummary = !$hasPermission('attendance.self.view')
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="assets/css/employee.css?v=<?= (int) filemtime(__DIR__ . '/../assets/css/employee.css') ?>" rel="stylesheet">
+    <link href="assets/css/ai-chatbox.css?v=20261213" rel="stylesheet">
     <?php if ($isOvertime || $isLeave): ?><link href="assets/css/overtime.css" rel="stylesheet"><?php endif; ?>
 </head>
 <body>
@@ -108,7 +109,6 @@ $attendanceSummary = !$hasPermission('attendance.self.view')
             <?php if ($hasPermission('leave.self.view') || $hasPermission('overtime.self.view')): ?><a class="employee-nav-link <?= $isRequests ? 'active' : '' ?>" href="?action=requests"><i class="bi bi-inboxes"></i><span>Đơn của tôi</span></a><?php endif; ?>
             <?php if ($hasPermission('notifications.self')): ?><a class="employee-nav-link <?= $isNotifications ? 'active' : '' ?>" href="<?= $escape($notificationTarget) ?>"><i class="bi bi-bell"></i><span>Thông báo</span></a><?php endif; ?>
             <?php if ($hasPermission('profile.self.view')): ?><a class="employee-nav-link <?= $isProfile ? 'active' : '' ?>" href="?action=profile"><i class="bi bi-person-circle"></i><span>Hồ sơ cá nhân</span></a><?php endif; ?>
-            <?php if ($hasAiChat): ?><a class="employee-nav-link" href="index.php?action=ai-dashboard"><i class="bi bi-stars"></i><span>Trợ lý AI</span></a><?php endif; ?>
             <p class="nav-caption nav-caption-spaced">LỊCH LÀM VIỆC</p>
             <?php if ($hasPermission('dashboard.view')): ?><a class="employee-nav-link <?= $isSchedule ? 'active' : '' ?>" href="?action=schedule"><i class="bi bi-calendar-week"></i><span>Lịch/ca của tôi</span></a><?php endif; ?>
         </nav>
@@ -278,6 +278,7 @@ $attendanceSummary = !$hasPermission('attendance.self.view')
 </dialog>
 <?php endif; ?>
 <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
+<?php require PATH_VIEW . 'ai_chat_widget.php'; ?>
 <script>window.lumiCinePermissions = <?= json_encode(array_values($permissionCodes), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <?php require PATH_VIEW . 'api-config.php'; ?>
 <script src="assets/js/employee-section.js" defer></script>

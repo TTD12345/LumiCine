@@ -122,7 +122,7 @@ JOIN lumicine_ai_permissions p ON
         'ai.chat.use','ai.attendance.own.read','ai.leave.own.read','ai.overtime.own.read'
     ))
     OR (r.code = 'department_head' AND p.code IN (
-        'ai.chat.use','ai.attendance.own.read','ai.attendance.department.read','ai.attendance.company.read',
+        'ai.chat.use','ai.attendance.own.read','ai.attendance.department.read',
         'ai.leave.own.read','ai.leave.department.read','ai.overtime.own.read','ai.overtime.department.read',
         'ai.analytics.attendance','ai.analytics.leave','ai.analytics.overtime'
     ))
@@ -172,3 +172,14 @@ ON DUPLICATE KEY UPDATE
     name = VALUES(name),
     policy = VALUES(policy),
     description = VALUES(description);
+
+DELETE rp
+FROM lumicine_ai_role_permissions rp
+JOIN lumicine_roles r ON r.id = rp.role_id
+JOIN lumicine_ai_permissions p ON p.id = rp.permission_id
+WHERE r.code = 'department_head'
+  AND p.code IN (
+      'ai.attendance.company.read',
+      'ai.leave.company.read',
+      'ai.overtime.company.read'
+  );
