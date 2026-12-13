@@ -2137,6 +2137,41 @@ class WorkforceModel extends BaseModel
         return $statement->fetchAll();
     }
 
+    public function attendanceHistoryRange(int $employeeId, string $fromDate, string $toDate): array
+    {
+        $this->validateDate($fromDate);
+        $this->validateDate($toDate);
+        if ($fromDate > $toDate) {
+            throw new InvalidArgumentException('Khoảng ngày chấm công không hợp lệ.');
+        }
+
+        $statement = $this->pdo->prepare(
+            'SELECT COALESCE(c.work_date, a.work_date) AS date,
+                    DATE_FORMAT(c.check_in_at, \'%H:%i\') AS check_in,
+                    DATE_FORMAT(c.check_out_at, \'%H:%i\') AS check_out,
+                    c.worked_minutes AS worked_minutes,
+                    COALESCE(c.late_minutes, 0) AS late_minutes,
+                    COALESCE(c.early_minutes, 0) AS early_minutes,
+                    c.status AS attendance_status
+             FROM attendance_records c
+             LEFT JOIN shift_assignments a ON a.id = c.shift_assignment_id
+             INNER JOIN employees e ON e.id = c.employee_id
+             WHERE c.employee_id = :employee_id
+               AND COALESCE(c.work_date, a.work_date) >= :from_date
+               AND COALESCE(c.work_date, a.work_date) <= :to_date
+               AND (e.termination_date IS NULL OR COALESCE(c.work_date, a.work_date) < e.termination_date)
+             ORDER BY COALESCE(c.work_date, a.work_date) DESC, c.id DESC
+             LIMIT 90'
+        );
+        $statement->execute([
+            'employee_id' => $employeeId,
+            'from_date' => $fromDate,
+            'to_date' => $toDate,
+        ]);
+
+        return $statement->fetchAll();
+    }
+
     public function faceProfileStatus(int $accountId, ?int $employeeId = null): array
     {
         $statement = $this->pdo->prepare(
