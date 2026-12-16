@@ -22,6 +22,7 @@ match ($action) {
     'notifications' => (new HomeController())->notifications(),
     'profile' => (new HomeController())->employeeSection('profile'),
     'change-password' => (new HomeController())->forcePasswordChange(),
+    'activate-account' => (new HomeController())->activateAccount(),
     'employees' => (new HomeController())->adminSection('employees'),
     'reports' => (new HomeController())->adminSection('reports'),
     'admin-summary' => (new HomeController())->admin(),

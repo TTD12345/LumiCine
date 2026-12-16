@@ -18,7 +18,7 @@ class AuthorizationModel
     private const ROLE_PERMISSIONS = [
         'hr' => [
             'employees.view', 'employees.manage', 'contracts.view', 'leave.view', 'leave.receive',
-            'accounts.manage',
+            'accounts.manage', 'accounts.propose',
             'employees.sensitive.view',
             'overtime.view', 'overtime.receive',
             'attendance.self', 'attendance.self.view', 'timesheet.self.view',
@@ -44,7 +44,8 @@ class AuthorizationModel
             'reports.view', 'recruitment.view', 'recruitment.review',
         ],
         'director' => [
-            'recruitment.view', 'recruitment.approve', 'accounts.manage', 'permissions.manage',
+            'recruitment.view', 'recruitment.approve', 'accounts.manage', 'accounts.approve',
+            'permissions.manage',
         ],
         'chairman' => ['employees.view', 'employees.manage', 'recruitment.view'],
         'employee' => ['salary.self.view'],
@@ -414,6 +415,60 @@ class HrmModulesModel
     }
 }
 
+class AccountProposalModel
+{
+    public function isDirector(int $userId): bool
+    {
+        return ($GLOBALS['rbacTestUsers'][$userId]['role'] ?? '') === 'director';
+    }
+
+    public function requireHr(int $userId): void
+    {
+        if (($GLOBALS['rbacTestUsers'][$userId]['role'] ?? '') !== 'hr') {
+            throw new DomainException('HR only.');
+        }
+    }
+
+    public function requireDirector(int $userId): void
+    {
+        if (!$this->isDirector($userId)) {
+            throw new DomainException('Director only.');
+        }
+    }
+
+    public function listForUser(int $userId, bool $isDirector): array
+    {
+        return [];
+    }
+
+    public function saveProposal(array $payload, int $userId, bool $submit): array
+    {
+        return ['id' => 501, 'status' => $submit ? 'pending' : 'draft'];
+    }
+
+    public function cancelProposal(int $proposalId, int $userId): void
+    {
+    }
+
+    public function reviewProposal(
+        int $proposalId,
+        int $directorId,
+        bool $approve,
+        ?string $decisionNote
+    ): ?string {
+        if (($GLOBALS['rbacProposalCreators'][$proposalId] ?? null) === $directorId) {
+            throw new DomainException('Cannot approve own proposal.');
+        }
+
+        return $approve ? 'index.php?action=activate-account#token=' . str_repeat('a', 64) : null;
+    }
+
+    public function reissueActivationLink(int $accountId, int $directorId): string
+    {
+        return 'index.php?action=activate-account#token=' . str_repeat('b', 64);
+    }
+}
+
 require_once __DIR__ . '/../controllers/ApiController.php';
 
 if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
@@ -473,6 +528,13 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         'recruitment-director-approve' => ['id' => 72, 'role' => 'director'],
         'director-assign-employee-role' => ['id' => 80, 'role' => 'director'],
         'hr-assign-employee-role-denied' => ['id' => 81, 'role' => 'hr'],
+        'hr-direct-user-mapping-denied' => ['id' => 96, 'role' => 'hr'],
+        'hr-account-proposal-submit' => ['id' => 90, 'role' => 'hr'],
+        'hr-account-approve-denied' => ['id' => 91, 'role' => 'hr'],
+        'employee-account-approve-denied' => ['id' => 92, 'role' => 'employee'],
+        'director-account-proposal-approve' => ['id' => 93, 'role' => 'director'],
+        'director-account-proposal-reject' => ['id' => 94, 'role' => 'director'],
+        'director-account-self-approve' => ['id' => 95, 'role' => 'director'],
         'recruitment-chairman-approve-denied' => ['id' => 73, 'role' => 'chairman'],
         'recruitment-head-propose' => ['id' => 74, 'role' => 'department_head', 'employee_id' => 9],
         'recruitment-head-propose-out-of-scope' => ['id' => 75, 'role' => 'department_head', 'employee_id' => 9],
@@ -562,6 +624,13 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         'recruitment-director-approve' => ['resource' => 'recruitment'],
         'director-assign-employee-role' => ['resource' => 'employee-accounts'],
         'hr-assign-employee-role-denied' => ['resource' => 'employee-accounts'],
+        'hr-direct-user-mapping-denied' => ['resource' => 'user-mappings'],
+        'hr-account-proposal-submit' => ['resource' => 'employee-account-proposals'],
+        'hr-account-approve-denied' => ['resource' => 'employee-account-proposals'],
+        'employee-account-approve-denied' => ['resource' => 'employee-account-proposals'],
+        'director-account-proposal-approve' => ['resource' => 'employee-account-proposals'],
+        'director-account-proposal-reject' => ['resource' => 'employee-account-proposals'],
+        'director-account-self-approve' => ['resource' => 'employee-account-proposals'],
         'recruitment-chairman-approve-denied' => ['resource' => 'recruitment'],
         'recruitment-head-propose' => ['resource' => 'recruitment'],
         'recruitment-head-propose-out-of-scope' => ['resource' => 'recruitment'],
@@ -578,6 +647,7 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
     $_GET = $queries[$scenario];
     $_SESSION['csrf_token'] = 'test-token';
     $_SERVER['HTTP_X_CSRF_TOKEN'] = 'test-token';
+    $GLOBALS['rbacProposalCreators'] = [595 => 95];
     $GLOBALS['rbacWorkflowStage'] = [
         'leave-hr-receive' => 'hr_intake',
         'leave-hr-approve-denied' => 'hr_intake',
@@ -621,6 +691,13 @@ if (PHP_SAPI === 'cli-server' || ($argv[1] ?? '') === 'child') {
         'leave-hr-denied' => 'POST',
         'director-assign-employee-role' => 'POST',
         'hr-assign-employee-role-denied' => 'POST',
+        'hr-direct-user-mapping-denied' => 'POST',
+        'hr-account-proposal-submit' => 'POST',
+        'hr-account-approve-denied' => 'POST',
+        'employee-account-approve-denied' => 'POST',
+        'director-account-proposal-approve' => 'POST',
+        'director-account-proposal-reject' => 'POST',
+        'director-account-self-approve' => 'POST',
         'overtime-hr-receive' => 'POST',
         'overtime-head-confirm' => 'POST',
         'overtime-head-self' => 'POST',
@@ -706,6 +783,13 @@ function runRbacApiScenario(
             'id' => 100,
             'role' => 'department_head',
         ],
+        'hr-direct-user-mapping-denied' => ['userId' => 100, 'employeeCode' => 'EMP-100'],
+        'hr-account-proposal-submit' => ['operation' => 'submit'],
+        'hr-account-approve-denied' => ['operation' => 'approve', 'proposalId' => 501],
+        'employee-account-approve-denied' => ['operation' => 'approve', 'proposalId' => 501],
+        'director-account-proposal-approve' => ['operation' => 'approve', 'proposalId' => 502],
+        'director-account-proposal-reject' => ['operation' => 'reject', 'proposalId' => 503],
+        'director-account-self-approve' => ['operation' => 'approve', 'proposalId' => 595],
         'hr-assign-employee-role-denied' => [
             'operation' => 'role',
             'id' => 100,
@@ -992,14 +1076,29 @@ runRbacApiScenario('candidate-out-of-scope', 403);
 runApiPostScenario(
     'director-assign-employee-role',
     ['operation' => 'role', 'id' => 100, 'role' => 'department_head'],
-    200,
-    'success'
+    403
 );
 runApiPostScenario(
     'hr-assign-employee-role-denied',
     ['operation' => 'role', 'id' => 100, 'role' => 'department_head'],
     403
 );
+runApiPostScenario(
+    'hr-direct-user-mapping-denied',
+    ['userId' => 100, 'employeeCode' => 'EMP-100'],
+    403
+);
+runApiPostScenario('hr-account-proposal-submit', ['operation' => 'submit'], 201, '"status":"pending"');
+runApiPostScenario('hr-account-approve-denied', ['operation' => 'approve', 'proposalId' => 501], 403);
+runApiPostScenario('employee-account-approve-denied', ['operation' => 'approve', 'proposalId' => 501], 403);
+runApiPostScenario(
+    'director-account-proposal-approve',
+    ['operation' => 'approve', 'proposalId' => 502],
+    200,
+    '"activationUrl"'
+);
+runApiPostScenario('director-account-proposal-reject', ['operation' => 'reject', 'proposalId' => 503], 200);
+runApiPostScenario('director-account-self-approve', ['operation' => 'approve', 'proposalId' => 595], 403);
 runApiPostScenario(
     'leave-hr-receive',
     ['operation' => 'workflow', 'id' => 700, 'action' => 'receive'],

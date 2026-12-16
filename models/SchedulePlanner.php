@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 require_once __DIR__ . '/NotificationModel.php';
 
@@ -8,87 +8,87 @@ class SchedulePlanner extends BaseModel
     private const MAX_PLAN_ASSIGNMENTS = 2000;
     private const RULE_DEFINITIONS = [
         'QT001' => [
-            'name' => 'Phân ca theo chức vụ',
+            'name' => 'PhÃ¢n ca theo chá»©c vá»¥',
             'type' => 'mandatory',
-            'scope' => 'Chức vụ · phòng ban · ca',
-            'description' => 'Chỉ chọn chức vụ được khai báo trong quy tắc ca của phòng ban.',
+            'scope' => 'Chá»©c vá»¥ Â· phÃ²ng ban Â· ca',
+            'description' => 'Chá»‰ chá»n chá»©c vá»¥ Ä‘Æ°á»£c khai bÃ¡o trong quy táº¯c ca cá»§a phÃ²ng ban.',
             'target' => 'auto-rule-form',
         ],
         'QT002' => [
-            'name' => 'Phân ca theo phòng ban',
+            'name' => 'PhÃ¢n ca theo phÃ²ng ban',
             'type' => 'mandatory',
-            'scope' => 'Phòng ban · ca',
-            'description' => 'Chỉ dùng ca được cấu hình cho phòng ban tương ứng.',
+            'scope' => 'PhÃ²ng ban Â· ca',
+            'description' => 'Chá»‰ dÃ¹ng ca Ä‘Æ°á»£c cáº¥u hÃ¬nh cho phÃ²ng ban tÆ°Æ¡ng á»©ng.',
             'target' => 'auto-rule-form',
         ],
         'QT003' => [
-            'name' => 'Không trùng lịch',
+            'name' => 'KhÃ´ng trÃ¹ng lá»‹ch',
             'type' => 'mandatory',
-            'scope' => 'Toàn công ty',
-            'description' => 'Kiểm tra lịch đã xác nhận và bản dự kiến, bao gồm ca qua đêm.',
+            'scope' => 'ToÃ n cÃ´ng ty',
+            'description' => 'Kiá»ƒm tra lá»‹ch Ä‘Ã£ xÃ¡c nháº­n vÃ  báº£n dá»± kiáº¿n, bao gá»“m ca qua Ä‘Ãªm.',
             'target' => null,
         ],
         'QT004' => [
-            'name' => 'Nghỉ phép đã duyệt',
+            'name' => 'Nghá»‰ phÃ©p Ä‘Ã£ duyá»‡t',
             'type' => 'mandatory',
-            'scope' => 'Toàn công ty',
-            'description' => 'Chặn lịch chồng lên đơn nghỉ phép có trạng thái đã duyệt.',
+            'scope' => 'ToÃ n cÃ´ng ty',
+            'description' => 'Cháº·n lá»‹ch chá»“ng lÃªn Ä‘Æ¡n nghá»‰ phÃ©p cÃ³ tráº¡ng thÃ¡i Ä‘Ã£ duyá»‡t.',
             'target' => null,
         ],
         'QT005' => [
-            'name' => 'Giới hạn giờ làm',
+            'name' => 'Giá»›i háº¡n giá» lÃ m',
             'type' => 'mandatory',
-            'scope' => 'Toàn công ty',
-            'description' => 'Áp dụng giới hạn giờ/ngày và giờ/tuần khi được cấu hình.',
+            'scope' => 'ToÃ n cÃ´ng ty',
+            'description' => 'Ãp dá»¥ng giá»›i háº¡n giá»/ngÃ y vÃ  giá»/tuáº§n khi Ä‘Æ°á»£c cáº¥u hÃ¬nh.',
             'target' => 'auto-policy-qt005',
         ],
         'QT006' => [
-            'name' => 'Nghỉ tối thiểu giữa ca',
+            'name' => 'Nghá»‰ tá»‘i thiá»ƒu giá»¯a ca',
             'type' => 'mandatory',
-            'scope' => 'Toàn công ty',
-            'description' => 'Kiểm tra thời gian nghỉ giữa các ca, kể cả lịch qua đêm.',
+            'scope' => 'ToÃ n cÃ´ng ty',
+            'description' => 'Kiá»ƒm tra thá»i gian nghá»‰ giá»¯a cÃ¡c ca, ká»ƒ cáº£ lá»‹ch qua Ä‘Ãªm.',
             'target' => 'auto-policy-qt006',
         ],
         'QT007' => [
-            'name' => 'Trạng thái nhân viên',
+            'name' => 'Tráº¡ng thÃ¡i nhÃ¢n viÃªn',
             'type' => 'mandatory',
-            'scope' => 'Toàn công ty',
-            'description' => 'Không chọn nhân viên ngừng hoạt động hoặc đã đến ngày nghỉ việc.',
+            'scope' => 'ToÃ n cÃ´ng ty',
+            'description' => 'KhÃ´ng chá»n nhÃ¢n viÃªn ngá»«ng hoáº¡t Ä‘á»™ng hoáº·c Ä‘Ã£ Ä‘áº¿n ngÃ y nghá»‰ viá»‡c.',
             'target' => null,
         ],
         'QT008' => [
-            'name' => 'Số lượng nhân sự',
+            'name' => 'Sá»‘ lÆ°á»£ng nhÃ¢n sá»±',
             'type' => 'mandatory',
-            'scope' => 'Phòng ban · ca',
-            'description' => 'Bổ sung đến mức tối thiểu, cảnh báo thiếu và không vượt mức tối đa.',
+            'scope' => 'PhÃ²ng ban Â· ca',
+            'description' => 'Bá»• sung Ä‘áº¿n má»©c tá»‘i thiá»ƒu, cáº£nh bÃ¡o thiáº¿u vÃ  khÃ´ng vÆ°á»£t má»©c tá»‘i Ä‘a.',
             'target' => 'auto-rule-form',
         ],
         'QT009' => [
-            'name' => 'Phân ca công bằng',
+            'name' => 'PhÃ¢n ca cÃ´ng báº±ng',
             'type' => 'priority',
-            'scope' => 'Toàn công ty',
-            'description' => 'Ưu tiên nhân viên có ít ca hơn trong kỳ và trong tuần.',
+            'scope' => 'ToÃ n cÃ´ng ty',
+            'description' => 'Æ¯u tiÃªn nhÃ¢n viÃªn cÃ³ Ã­t ca hÆ¡n trong ká»³ vÃ  trong tuáº§n.',
             'target' => null,
         ],
         'QT010' => [
-            'name' => 'Cân bằng giờ làm',
+            'name' => 'CÃ¢n báº±ng giá» lÃ m',
             'type' => 'priority',
-            'scope' => 'Toàn công ty',
-            'description' => 'Ưu tiên số giờ trong tuần thấp hơn, sau đó đến tổng giờ trong kỳ.',
+            'scope' => 'ToÃ n cÃ´ng ty',
+            'description' => 'Æ¯u tiÃªn sá»‘ giá» trong tuáº§n tháº¥p hÆ¡n, sau Ä‘Ã³ Ä‘áº¿n tá»•ng giá» trong ká»³.',
             'target' => null,
         ],
         'QT011' => [
-            'name' => 'Ưu tiên nguyện vọng',
+            'name' => 'Æ¯u tiÃªn nguyá»‡n vá»ng',
             'type' => 'priority',
-            'scope' => 'Nhân viên · ca',
-            'description' => 'Chỉ áp dụng khi hệ thống có dữ liệu nguyện vọng ca.',
+            'scope' => 'NhÃ¢n viÃªn Â· ca',
+            'description' => 'Chá»‰ Ã¡p dá»¥ng khi há»‡ thá»‘ng cÃ³ dá»¯ liá»‡u nguyá»‡n vá»ng ca.',
             'target' => null,
         ],
         'QT012' => [
-            'name' => 'Hạn chế ca đêm liên tiếp',
+            'name' => 'Háº¡n cháº¿ ca Ä‘Ãªm liÃªn tiáº¿p',
             'type' => 'priority',
-            'scope' => 'Toàn công ty',
-            'description' => 'Ưu tiên người có ít ca đêm liên tiếp; có thể đặt mức tối đa.',
+            'scope' => 'ToÃ n cÃ´ng ty',
+            'description' => 'Æ¯u tiÃªn ngÆ°á»i cÃ³ Ã­t ca Ä‘Ãªm liÃªn tiáº¿p; cÃ³ thá»ƒ Ä‘áº·t má»©c tá»‘i Ä‘a.',
             'target' => 'auto-policy-qt012',
         ],
     ];
@@ -99,14 +99,14 @@ class SchedulePlanner extends BaseModel
             'SELECT id, shift_name AS name, start_at AS start, end_at AS end,
                     break_start_at AS break_start, break_end_at AS break_end,
                     status AS active
-             FROM shifts ORDER BY start_at, id'
+             FROM ca_lam_viec ORDER BY start_at, id'
         )->fetchAll();
         $departments = $this->pdo->query(
             'SELECT id, department_name AS name
-             FROM departments WHERE status = 1 ORDER BY department_name'
+             FROM phong_ban WHERE status = 1 ORDER BY department_name'
         )->fetchAll();
         $positions = $this->pdo->query(
-            'SELECT DISTINCT position_title FROM employees
+            'SELECT DISTINCT position_title FROM nhan_vien
              WHERE position_title IS NOT NULL AND TRIM(position_title) <> \'\'
              ORDER BY position_title'
         )->fetchAll(PDO::FETCH_COLUMN);
@@ -115,13 +115,13 @@ class SchedulePlanner extends BaseModel
                     r.min_staff, r.max_staff, r.status AS active,
                     s.shift_name AS shift_name, s.start_at AS start, s.end_at AS end,
                     d.department_name AS department
-             FROM lumicine_schedule_requirements r
-             INNER JOIN shifts s ON s.id = r.shift_id
-             INNER JOIN departments d ON d.id = r.department_id
+             FROM yeu_cau_ca r
+             INNER JOIN ca_lam_viec s ON s.id = r.shift_id
+             INNER JOIN phong_ban d ON d.id = r.department_id
              ORDER BY s.start_at, d.department_name'
         )->fetchAll();
         $rulePositions = $this->pdo->query(
-            'SELECT requirement_id, position_title FROM lumicine_schedule_requirement_positions
+            'SELECT requirement_id, position_title FROM vi_tri_yeu_cau_ca
              ORDER BY position_title'
         )->fetchAll();
         $positionsByRule = [];
@@ -165,26 +165,26 @@ class SchedulePlanner extends BaseModel
             || $minimum > $maximum || !is_array($positions)
             || count($positions) > 100
         ) {
-            throw new InvalidArgumentException('Quy tắc nhân sự theo ca không hợp lệ.');
+            throw new InvalidArgumentException('Quy táº¯c nhÃ¢n sá»± theo ca khÃ´ng há»£p lá»‡.');
         }
 
         $shift = $this->pdo->prepare(
-            'SELECT id FROM shifts WHERE id = :id AND status = 1'
+            'SELECT id FROM ca_lam_viec WHERE id = :id AND status = 1'
         );
         $shift->execute(['id' => $shiftId]);
         if ($shift->fetchColumn() === false) {
-            throw new InvalidArgumentException('Ca làm việc không tồn tại hoặc đã ngừng hoạt động.');
+            throw new InvalidArgumentException('Ca lÃ m viá»‡c khÃ´ng tá»“n táº¡i hoáº·c Ä‘Ã£ ngá»«ng hoáº¡t Ä‘á»™ng.');
         }
         $department = $this->pdo->prepare(
-            'SELECT id FROM departments WHERE id = :id AND status = 1'
+            'SELECT id FROM phong_ban WHERE id = :id AND status = 1'
         );
         $department->execute(['id' => $departmentId]);
         if ($department->fetchColumn() === false) {
-            throw new InvalidArgumentException('Phòng ban không tồn tại hoặc đã ngừng hoạt động.');
+            throw new InvalidArgumentException('PhÃ²ng ban khÃ´ng tá»“n táº¡i hoáº·c Ä‘Ã£ ngá»«ng hoáº¡t Ä‘á»™ng.');
         }
 
         $validPositions = $this->pdo->query(
-            'SELECT DISTINCT position_title FROM employees
+            'SELECT DISTINCT position_title FROM nhan_vien
              WHERE position_title IS NOT NULL AND TRIM(position_title) <> \'\''
         )->fetchAll(PDO::FETCH_COLUMN);
         $positions = array_values(array_unique(array_filter(
@@ -192,13 +192,13 @@ class SchedulePlanner extends BaseModel
             static fn ($position): bool => is_string($position) && in_array($position, $validPositions, true)
         )));
         if (count($positions) !== count($data['positions'])) {
-            throw new InvalidArgumentException('Danh sách chức vụ không hợp lệ hoặc đã thay đổi.');
+            throw new InvalidArgumentException('Danh sÃ¡ch chá»©c vá»¥ khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ thay Ä‘á»•i.');
         }
 
         $this->pdo->beginTransaction();
         try {
             $save = $this->pdo->prepare(
-                'INSERT INTO lumicine_schedule_requirements
+                'INSERT INTO yeu_cau_ca
                     (shift_id, department_id, min_staff, max_staff, status)
                  VALUES (:shift_id, :department_id, :min_staff, :max_staff, 1)
                  ON DUPLICATE KEY UPDATE
@@ -215,18 +215,18 @@ class SchedulePlanner extends BaseModel
             $requirementId = (int) $this->pdo->lastInsertId();
             if ($requirementId === 0) {
                 $find = $this->pdo->prepare(
-                    'SELECT id FROM lumicine_schedule_requirements
+                    'SELECT id FROM yeu_cau_ca
                      WHERE shift_id = :shift_id AND department_id = :department_id'
                 );
                 $find->execute(['shift_id' => $shiftId, 'department_id' => $departmentId]);
                 $requirementId = (int) $find->fetchColumn();
             }
             $removePositions = $this->pdo->prepare(
-                'DELETE FROM lumicine_schedule_requirement_positions WHERE requirement_id = :id'
+                'DELETE FROM vi_tri_yeu_cau_ca WHERE requirement_id = :id'
             );
             $removePositions->execute(['id' => $requirementId]);
             $addPosition = $this->pdo->prepare(
-                'INSERT INTO lumicine_schedule_requirement_positions (requirement_id, position_title)
+                'INSERT INTO vi_tri_yeu_cau_ca (requirement_id, position_title)
                  VALUES (:requirement_id, :position)'
             );
             foreach ($positions as $position) {
@@ -251,19 +251,19 @@ class SchedulePlanner extends BaseModel
     public function setRequirementStatus(int $id, bool $active): array
     {
         if ($id < 1) {
-            throw new InvalidArgumentException('Quy tắc phân ca không hợp lệ.');
+            throw new InvalidArgumentException('Quy táº¯c phÃ¢n ca khÃ´ng há»£p lá»‡.');
         }
         $statement = $this->pdo->prepare(
-            'UPDATE lumicine_schedule_requirements SET status = :active WHERE id = :id'
+            'UPDATE yeu_cau_ca SET status = :active WHERE id = :id'
         );
         $statement->execute(['active' => $active ? 1 : 0, 'id' => $id]);
         if ($statement->rowCount() === 0) {
             $exists = $this->pdo->prepare(
-                'SELECT 1 FROM lumicine_schedule_requirements WHERE id = :id'
+                'SELECT 1 FROM yeu_cau_ca WHERE id = :id'
             );
             $exists->execute(['id' => $id]);
             if ($exists->fetchColumn() === false) {
-                throw new InvalidArgumentException('Không tìm thấy quy tắc phân ca.');
+                throw new InvalidArgumentException('KhÃ´ng tÃ¬m tháº¥y quy táº¯c phÃ¢n ca.');
             }
         }
         return $this->configuration();
@@ -271,9 +271,9 @@ class SchedulePlanner extends BaseModel
 
     public function savePolicy(array $data): array
     {
-        $daily = $this->parseHours($data['maxDailyHours'] ?? null, 'giờ tối đa trong ngày');
-        $weekly = $this->parseHours($data['maxWeeklyHours'] ?? null, 'giờ tối đa trong tuần');
-        $rest = $this->parseHours($data['minRestHours'] ?? 0, 'thời gian nghỉ tối thiểu');
+        $daily = $this->parseHours($data['maxDailyHours'] ?? null, 'giá» tá»‘i Ä‘a trong ngÃ y');
+        $weekly = $this->parseHours($data['maxWeeklyHours'] ?? null, 'giá» tá»‘i Ä‘a trong tuáº§n');
+        $rest = $this->parseHours($data['minRestHours'] ?? 0, 'thá»i gian nghá»‰ tá»‘i thiá»ƒu');
         $maxConsecutiveNights = $data['maxConsecutiveNights'] ?? null;
         if ($maxConsecutiveNights === '') {
             $maxConsecutiveNights = null;
@@ -291,14 +291,14 @@ class SchedulePlanner extends BaseModel
                 || $maxConsecutiveNights > 14
             ))
         ) {
-            throw new InvalidArgumentException('Giới hạn giờ làm hoặc thời gian nghỉ không hợp lệ.');
+            throw new InvalidArgumentException('Giá»›i háº¡n giá» lÃ m hoáº·c thá»i gian nghá»‰ khÃ´ng há»£p lá»‡.');
         }
         if ($daily !== null && $weekly !== null && $daily > $weekly) {
-            throw new InvalidArgumentException('Giới hạn giờ trong ngày không thể lớn hơn giới hạn trong tuần.');
+            throw new InvalidArgumentException('Giá»›i háº¡n giá» trong ngÃ y khÃ´ng thá»ƒ lá»›n hÆ¡n giá»›i háº¡n trong tuáº§n.');
         }
 
         $statement = $this->pdo->prepare(
-            'UPDATE lumicine_schedule_policy
+            'UPDATE chinh_sach_ca_lam_viec
              SET max_daily_minutes = :daily, max_weekly_minutes = :weekly,
                  min_rest_minutes = :rest, max_consecutive_nights = :max_nights
              WHERE id = 1'
@@ -325,11 +325,11 @@ class SchedulePlanner extends BaseModel
             || $priorityOrder < 1
             || $priorityOrder > 99
         ) {
-            throw new InvalidArgumentException('Cấu hình quy tắc ưu tiên không hợp lệ.');
+            throw new InvalidArgumentException('Cáº¥u hÃ¬nh quy táº¯c Æ°u tiÃªn khÃ´ng há»£p lá»‡.');
         }
 
         $statement = $this->pdo->prepare(
-            'UPDATE lumicine_schedule_rule_settings
+            'UPDATE cau_hinh_quy_tac_ca
              SET status = :enabled, priority_order = :priority_order
              WHERE rule_code = :code'
         );
@@ -340,11 +340,11 @@ class SchedulePlanner extends BaseModel
         ]);
         if ($statement->rowCount() === 0) {
             $exists = $this->pdo->prepare(
-                'SELECT 1 FROM lumicine_schedule_rule_settings WHERE rule_code = :code'
+                'SELECT 1 FROM cau_hinh_quy_tac_ca WHERE rule_code = :code'
             );
             $exists->execute(['code' => $code]);
             if ($exists->fetchColumn() === false) {
-                throw new RuntimeException('Chưa áp dụng migration quản lý quy tắc phân ca.');
+                throw new RuntimeException('ChÆ°a Ã¡p dá»¥ng migration quáº£n lÃ½ quy táº¯c phÃ¢n ca.');
             }
         }
         return $this->configuration();
@@ -390,10 +390,10 @@ class SchedulePlanner extends BaseModel
         $criteria = $this->validateCriteria($request);
         $assignments = $request['assignments'] ?? null;
         if (!is_array($assignments) || count($assignments) > self::MAX_PLAN_ASSIGNMENTS) {
-            throw new InvalidArgumentException('Danh sách ca dự kiến không hợp lệ.');
+            throw new InvalidArgumentException('Danh sÃ¡ch ca dá»± kiáº¿n khÃ´ng há»£p lá»‡.');
         }
         if ($assignments === []) {
-            throw new InvalidArgumentException('Không có ca hợp lệ để lưu.');
+            throw new InvalidArgumentException('KhÃ´ng cÃ³ ca há»£p lá»‡ Ä‘á»ƒ lÆ°u.');
         }
 
         $this->pdo->beginTransaction();
@@ -401,23 +401,23 @@ class SchedulePlanner extends BaseModel
             $employeeIds = [];
             foreach ($assignments as $assignment) {
                 if (!is_array($assignment)) {
-                    throw new InvalidArgumentException('Một ca dự kiến không hợp lệ.');
+                    throw new InvalidArgumentException('Má»™t ca dá»± kiáº¿n khÃ´ng há»£p lá»‡.');
                 }
                 $employeeId = filter_var($assignment['employeeId'] ?? null, FILTER_VALIDATE_INT);
                 if (!$employeeId || $employeeId < 1) {
-                    throw new InvalidArgumentException('Nhân viên trong ca dự kiến không hợp lệ.');
+                    throw new InvalidArgumentException('NhÃ¢n viÃªn trong ca dá»± kiáº¿n khÃ´ng há»£p lá»‡.');
                 }
                 $employeeIds[] = $employeeId;
             }
             $employeeIds = array_values(array_unique($employeeIds));
             sort($employeeIds, SORT_NUMERIC);
             $lockEmployeeRows = $this->pdo->prepare(
-                'SELECT id FROM employees WHERE id = :id FOR UPDATE'
+                'SELECT id FROM nhan_vien WHERE id = :id FOR UPDATE'
             );
             foreach ($employeeIds as $employeeId) {
                 $lockEmployeeRows->execute(['id' => $employeeId]);
                 if ($lockEmployeeRows->fetchColumn() === false) {
-                    throw new InvalidArgumentException('Không tìm thấy một hồ sơ nhân viên trong lịch dự kiến.');
+                    throw new InvalidArgumentException('KhÃ´ng tÃ¬m tháº¥y má»™t há»“ sÆ¡ nhÃ¢n viÃªn trong lá»‹ch dá»± kiáº¿n.');
                 }
             }
 
@@ -445,7 +445,7 @@ class SchedulePlanner extends BaseModel
             }
             $perRuleDateCounts = [];
             $insert = $this->pdo->prepare(
-                'INSERT INTO shift_assignments (employee_id, shift_id, work_date, location, status)
+                'INSERT INTO phan_ca (employee_id, shift_id, work_date, location, status)
                  VALUES (:employee_id, :shift_id, :work_date, :location, \'DA_PHAN\')'
             );
             $seenEmployees = [];
@@ -462,17 +462,17 @@ class SchedulePlanner extends BaseModel
                     || ($criteria['department_id'] !== null && $departmentId !== $criteria['department_id'])
                     || !in_array($shiftId, $criteria['shift_ids'], true)
                 ) {
-                    throw new InvalidArgumentException('Thông tin ca dự kiến không khớp với phạm vi đã chọn.');
+                    throw new InvalidArgumentException('ThÃ´ng tin ca dá»± kiáº¿n khÃ´ng khá»›p vá»›i pháº¡m vi Ä‘Ã£ chá»n.');
                 }
                 $this->validateDate($date);
                 $ruleKey = $departmentId . ':' . $shiftId;
                 $rule = $rulesByDepartmentShift[$ruleKey] ?? null;
                 $employee = $employeesById[$employeeId] ?? null;
                 if ($rule === null || $employee === null) {
-                    throw new InvalidArgumentException('Không tìm thấy quy tắc hoặc hồ sơ nhân viên phù hợp với ca dự kiến.');
+                    throw new InvalidArgumentException('KhÃ´ng tÃ¬m tháº¥y quy táº¯c hoáº·c há»“ sÆ¡ nhÃ¢n viÃªn phÃ¹ há»£p vá»›i ca dá»± kiáº¿n.');
                 }
                 if ((int) $employee['department_id'] !== $departmentId) {
-                    throw new InvalidArgumentException('Nhân viên không thuộc phòng ban của quy tắc ca làm việc.');
+                    throw new InvalidArgumentException('NhÃ¢n viÃªn khÃ´ng thuá»™c phÃ²ng ban cá»§a quy táº¯c ca lÃ m viá»‡c.');
                 }
                 $reasons = $engine->candidateReasons(
                     $employee,
@@ -496,38 +496,38 @@ class SchedulePlanner extends BaseModel
                             ) {
                                 $existingShift = $existingEvent['shift_name']
                                     ?? (($existingEvent['source'] ?? '') === 'approved_overtime'
-                                        ? 'tăng ca đã duyệt'
-                                        : 'tăng ca');
+                                        ? 'tÄƒng ca Ä‘Ã£ duyá»‡t'
+                                        : 'tÄƒng ca');
                                 $existingStart = new DateTimeImmutable($existingEvent['start_at']);
                                 $existingEnd = new DateTimeImmutable($existingEvent['end_at']);
                                 $candidateStart = new DateTimeImmutable($candidate['start_at']);
                                 $candidateEnd = new DateTimeImmutable($candidate['end_at']);
                                 $existingStartLabel = $existingStart->format('H:i')
                                     . ($existingStart->format('Y-m-d') !== $date
-                                        ? ' ngày ' . $existingStart->format('d/m/Y')
+                                        ? ' ngÃ y ' . $existingStart->format('d/m/Y')
                                         : '');
                                 $existingEndLabel = $existingEnd->format('H:i')
                                     . ($existingEnd->format('Y-m-d') !== $existingStart->format('Y-m-d')
-                                        ? ' ngày ' . $existingEnd->format('d/m/Y')
+                                        ? ' ngÃ y ' . $existingEnd->format('d/m/Y')
                                         : '');
                                 $candidateEndLabel = $candidateEnd->format('H:i')
                                     . ($candidateEnd->format('Y-m-d') !== $candidateStart->format('Y-m-d')
-                                        ? ' ngày ' . $candidateEnd->format('d/m/Y')
+                                        ? ' ngÃ y ' . $candidateEnd->format('d/m/Y')
                                         : '');
                                 throw new InvalidArgumentException(
-                                    'Không thể phân ca cho ' . $employee['name'] . ' ngày '
+                                    'KhÃ´ng thá»ƒ phÃ¢n ca cho ' . $employee['name'] . ' ngÃ y '
                                     . (new DateTimeImmutable($date))->format('d/m/Y')
-                                    . '. Nhân viên đã có lịch ' . $existingShift . ' từ ' . $existingStartLabel
-                                    . ' đến ' . $existingEndLabel
-                                    . ', bị chồng lấn với ca mới ' . $rule['shift_name'] . ' từ '
-                                    . $candidateStart->format('H:i') . ' đến ' . $candidateEndLabel
-                                    . '. Vui lòng điều chỉnh lịch trước khi lưu.'
+                                    . '. NhÃ¢n viÃªn Ä‘Ã£ cÃ³ lá»‹ch ' . $existingShift . ' tá»« ' . $existingStartLabel
+                                    . ' Ä‘áº¿n ' . $existingEndLabel
+                                    . ', bá»‹ chá»“ng láº¥n vá»›i ca má»›i ' . $rule['shift_name'] . ' tá»« '
+                                    . $candidateStart->format('H:i') . ' Ä‘áº¿n ' . $candidateEndLabel
+                                    . '. Vui lÃ²ng Ä‘iá»u chá»‰nh lá»‹ch trÆ°á»›c khi lÆ°u.'
                                 );
                             }
                         }
                     }
                     throw new InvalidArgumentException(
-                        'Không thể lưu ca của ' . $employee['name'] . ': ' . $this->reasonLabels($reasons) . '.'
+                        'KhÃ´ng thá»ƒ lÆ°u ca cá»§a ' . $employee['name'] . ': ' . $this->reasonLabels($reasons) . '.'
                     );
                 }
 
@@ -536,21 +536,21 @@ class SchedulePlanner extends BaseModel
                 $existingCount = $existingRequirementCounts[$slotKey] ?? 0;
                 if ($existingCount + $perRuleDateCounts[$slotKey] > (int) $rule['max_staff']) {
                     throw new InvalidArgumentException(
-                        'Số nhân viên dự kiến vượt mức tối đa của ca ' . $rule['shift_name'] . '.'
+                        'Sá»‘ nhÃ¢n viÃªn dá»± kiáº¿n vÆ°á»£t má»©c tá»‘i Ä‘a cá»§a ca ' . $rule['shift_name'] . '.'
                     );
                 }
                 if ($perRuleDateCounts[$slotKey] > max(0, (int) $rule['min_staff'] - $existingCount)) {
                     throw new InvalidArgumentException(
-                        'Số ca dự kiến vượt số nhân viên còn thiếu theo mức tối thiểu của quy tắc.'
+                        'Sá»‘ ca dá»± kiáº¿n vÆ°á»£t sá»‘ nhÃ¢n viÃªn cÃ²n thiáº¿u theo má»©c tá»‘i thiá»ƒu cá»§a quy táº¯c.'
                     );
                 }
                 $duplicateKey = $date . ':' . $shiftId . ':' . $employeeId;
                 if (isset($seenEmployees[$duplicateKey])) {
-                    throw new InvalidArgumentException('Một nhân viên không thể được phân hai lần vào cùng ca trong cùng ngày.');
+                    throw new InvalidArgumentException('Má»™t nhÃ¢n viÃªn khÃ´ng thá»ƒ Ä‘Æ°á»£c phÃ¢n hai láº§n vÃ o cÃ¹ng ca trong cÃ¹ng ngÃ y.');
                 }
                 $seenEmployees[$duplicateKey] = true;
                 $exists = $this->pdo->prepare(
-                    'SELECT id FROM shift_assignments
+                    'SELECT id FROM phan_ca
                      WHERE employee_id = :employee_id
                        AND shift_id = :shift_id
                        AND work_date = :work_date
@@ -563,7 +563,7 @@ class SchedulePlanner extends BaseModel
                 ]);
                 if ($exists->fetchColumn() !== false) {
                     throw new InvalidArgumentException(
-                        'Ca của ' . $employee['name'] . ' đã tồn tại hoặc từng bị hủy; hãy bỏ ca này hoặc chọn nhân viên khác.'
+                        'Ca cá»§a ' . $employee['name'] . ' Ä‘Ã£ tá»“n táº¡i hoáº·c tá»«ng bá»‹ há»§y; hÃ£y bá» ca nÃ y hoáº·c chá»n nhÃ¢n viÃªn khÃ¡c.'
                     );
                 }
 
@@ -577,9 +577,9 @@ class SchedulePlanner extends BaseModel
                 NotificationModel::sendToEmployee(
                     $this->pdo,
                     $employeeId,
-                    'Bạn được phân ca làm việc',
+                    'Báº¡n Ä‘Æ°á»£c phÃ¢n ca lÃ m viá»‡c',
                     sprintf(
-                        'Quản lý đã phân ca %s cho bạn ngày %s, %s - %s tại %s.',
+                        'Quáº£n lÃ½ Ä‘Ã£ phÃ¢n ca %s cho báº¡n ngÃ y %s, %s - %s táº¡i %s.',
                         $rule['shift_name'],
                         (new DateTimeImmutable($date))->format('d/m/Y'),
                         substr((string) $rule['start'], 0, 5),
@@ -600,7 +600,7 @@ class SchedulePlanner extends BaseModel
                 $this->pdo->rollBack();
             }
             if ($exception instanceof PDOException && $exception->getCode() === '23000') {
-                throw new InvalidArgumentException('Lịch vừa thay đổi hoặc ca bị trùng; hãy tạo lại bản xem trước.');
+                throw new InvalidArgumentException('Lá»‹ch vá»«a thay Ä‘á»•i hoáº·c ca bá»‹ trÃ¹ng; hÃ£y táº¡o láº¡i báº£n xem trÆ°á»›c.');
             }
             throw $exception;
         }
@@ -620,7 +620,7 @@ class SchedulePlanner extends BaseModel
             || !is_array($shiftIds) || count($shiftIds) < 1 || count($shiftIds) > 50
             || !is_string($location) || trim($location) === '' || lumicineUtf8Length(trim($location)) > 100
         ) {
-            throw new InvalidArgumentException('Khoảng thời gian, ca làm việc hoặc địa điểm không hợp lệ.');
+            throw new InvalidArgumentException('Khoáº£ng thá»i gian, ca lÃ m viá»‡c hoáº·c Ä‘á»‹a Ä‘iá»ƒm khÃ´ng há»£p lá»‡.');
         }
         $this->validateDate($fromDate);
         $this->validateDate($toDate);
@@ -631,21 +631,21 @@ class SchedulePlanner extends BaseModel
             || (int) $start->diff($end)->format('%a') >= self::MAX_RANGE_DAYS
             || $fromDate < date('Y-m-d')
         ) {
-            throw new InvalidArgumentException('Chỉ có thể phân ca từ hôm nay và trong khoảng tối đa 31 ngày.');
+            throw new InvalidArgumentException('Chá»‰ cÃ³ thá»ƒ phÃ¢n ca tá»« hÃ´m nay vÃ  trong khoáº£ng tá»‘i Ä‘a 31 ngÃ y.');
         }
 
         $departmentId = null;
         if ($departmentValue !== '' && $departmentValue !== null) {
             $departmentId = filter_var($departmentValue, FILTER_VALIDATE_INT);
             if (!$departmentId || $departmentId < 1) {
-                throw new InvalidArgumentException('Phòng ban không hợp lệ.');
+                throw new InvalidArgumentException('PhÃ²ng ban khÃ´ng há»£p lá»‡.');
             }
         }
         $normalizedShiftIds = [];
         foreach ($shiftIds as $shiftId) {
             $id = filter_var($shiftId, FILTER_VALIDATE_INT);
             if (!$id || $id < 1) {
-                throw new InvalidArgumentException('Danh sách ca làm việc không hợp lệ.');
+                throw new InvalidArgumentException('Danh sÃ¡ch ca lÃ m viá»‡c khÃ´ng há»£p lá»‡.');
             }
             $normalizedShiftIds[] = $id;
         }
@@ -673,9 +673,9 @@ class SchedulePlanner extends BaseModel
                        s.start_at AS start, s.end_at AS end,
                        s.break_start_at AS break_start, s.break_end_at AS break_end,
                        d.department_name AS department_name
-                FROM lumicine_schedule_requirements r
-                INNER JOIN shifts s ON s.id = r.shift_id AND s.status = 1
-                INNER JOIN departments d ON d.id = r.department_id AND d.status = 1
+                FROM yeu_cau_ca r
+                INNER JOIN ca_lam_viec s ON s.id = r.shift_id AND s.status = 1
+                INNER JOIN phong_ban d ON d.id = r.department_id AND d.status = 1
                 WHERE r.status = 1 AND r.shift_id IN (' . $shiftPlaceholders . ')';
         $parameters = $criteria['shift_ids'];
         if ($criteria['department_id'] !== null) {
@@ -690,11 +690,11 @@ class SchedulePlanner extends BaseModel
         $statement->execute($parameters);
         $rules = $statement->fetchAll();
         if ($rules === []) {
-            throw new InvalidArgumentException('Chưa có quy tắc đang hoạt động cho phòng ban và ca đã chọn.');
+            throw new InvalidArgumentException('ChÆ°a cÃ³ quy táº¯c Ä‘ang hoáº¡t Ä‘á»™ng cho phÃ²ng ban vÃ  ca Ä‘Ã£ chá»n.');
         }
 
         $positions = $this->pdo->query(
-            'SELECT requirement_id, position_title FROM lumicine_schedule_requirement_positions ORDER BY position_title'
+            'SELECT requirement_id, position_title FROM vi_tri_yeu_cau_ca ORDER BY position_title'
         )->fetchAll();
         $positionsByRule = [];
         foreach ($positions as $row) {
@@ -714,7 +714,7 @@ class SchedulePlanner extends BaseModel
             'SELECT e.id, e.full_name AS name, COALESCE(e.position_title, \'\') AS position,
                     e.department_id AS department_id, e.status AS active,
                     e.termination_date AS termination_date
-             FROM employees e
+             FROM nhan_vien e
              WHERE e.employee_type = \'INTERN\''
         )->fetchAll();
         foreach ($employees as &$employee) {
@@ -729,7 +729,7 @@ class SchedulePlanner extends BaseModel
 
         $blockedSlotStatement = $this->pdo->prepare(
             'SELECT employee_id AS employee_id, shift_id AS shift_id, work_date AS work_date
-             FROM shift_assignments
+             FROM phan_ca
              WHERE status = \'HUY\'
                AND work_date BETWEEN :from_date AND :to_date'
         );
@@ -761,9 +761,9 @@ class SchedulePlanner extends BaseModel
                     a.shift_id AS shift_id, s.shift_name AS shift_name, s.start_at AS start,
                     s.end_at AS end, s.break_start_at AS break_start,
                     s.break_end_at AS break_end
-             FROM shift_assignments a
-             INNER JOIN shifts s ON s.id = a.shift_id
-             INNER JOIN employees e ON e.id = a.employee_id
+             FROM phan_ca a
+             INNER JOIN ca_lam_viec s ON s.id = a.shift_id
+             INNER JOIN nhan_vien e ON e.id = a.employee_id
              WHERE a.status = \'DA_PHAN\'
                AND a.work_date BETWEEN :from_date AND :to_date'
         );
@@ -789,8 +789,8 @@ class SchedulePlanner extends BaseModel
                     t.start_at AS start_at, t.end_at AS end_at,
                     GREATEST(0, COALESCE(t.overtime_minutes,
                         TIMESTAMPDIFF(MINUTE, t.start_at, t.end_at))) AS minutes
-             FROM overtime_requests t
-             LEFT JOIN attendance_records c ON c.id = t.attendance_record_id
+             FROM don_tang_ca t
+             LEFT JOIN cham_cong c ON c.id = t.attendance_record_id
              WHERE t.status = \'DA_DUYET\'
                AND t.start_at < :range_end AND t.end_at > :range_start'
         );
@@ -817,7 +817,7 @@ class SchedulePlanner extends BaseModel
 
         $leaveStatement = $this->pdo->prepare(
             'SELECT employee_id AS employee_id, start_at AS start_at, end_at AS end_at
-             FROM lumicine_leave_requests
+             FROM don_nghi_phep
              WHERE status = \'DA_DUYET\'
                AND start_at < :range_end AND end_at > :range_start'
         );
@@ -892,10 +892,10 @@ class SchedulePlanner extends BaseModel
         $row = $this->pdo->query(
             'SELECT max_daily_minutes, max_weekly_minutes, min_rest_minutes,
                     max_consecutive_nights
-             FROM lumicine_schedule_policy WHERE id = 1'
+             FROM chinh_sach_ca_lam_viec WHERE id = 1'
         )->fetch();
         if ($row === false) {
-            throw new RuntimeException('Chưa áp dụng migration quy tắc tự động phân ca.');
+            throw new RuntimeException('ChÆ°a Ã¡p dá»¥ng migration quy táº¯c tá»± Ä‘á»™ng phÃ¢n ca.');
         }
         return [
             'max_daily_minutes' => $row['max_daily_minutes'] === null
@@ -916,7 +916,7 @@ class SchedulePlanner extends BaseModel
         $rows = $this->pdo->query(
             'SELECT rule_code AS code, status AS active,
                     priority_order AS priority_order
-             FROM lumicine_schedule_rule_settings'
+             FROM cau_hinh_quy_tac_ca'
         )->fetchAll();
         $settings = [];
         foreach ($rows as $row) {
@@ -934,7 +934,7 @@ class SchedulePlanner extends BaseModel
     {
         return $this->pdo->query(
             'SELECT rule_code AS code, priority_order AS priority_order
-             FROM lumicine_schedule_rule_settings
+             FROM cau_hinh_quy_tac_ca
              WHERE status = 1
                AND rule_code IN (\'QT009\', \'QT010\', \'QT012\')
              ORDER BY priority_order, rule_code'
@@ -981,17 +981,17 @@ class SchedulePlanner extends BaseModel
             }
 
             $configuration = match ($code) {
-                'QT001', 'QT002', 'QT008' => $activeRuleCount . ' ca/phòng ban đang cấu hình',
+                'QT001', 'QT002', 'QT008' => $activeRuleCount . ' ca/phÃ²ng ban Ä‘ang cáº¥u hÃ¬nh',
                 'QT005' => $this->formatHourLimits($policy),
-                'QT006' => $policy['min_rest_minutes'] . ' phút nghỉ tối thiểu',
+                'QT006' => $policy['min_rest_minutes'] . ' phÃºt nghá»‰ tá»‘i thiá»ƒu',
                 'QT009', 'QT010', 'QT012' => $enabled
-                    ? 'Ưu tiên số ' . (int) ($setting['priority_order'] ?? 0)
-                    : 'Đang tắt',
-                'QT011' => 'Chưa có module đăng ký nguyện vọng ca',
-                default => 'Luôn được kiểm tra',
+                    ? 'Æ¯u tiÃªn sá»‘ ' . (int) ($setting['priority_order'] ?? 0)
+                    : 'Äang táº¯t',
+                'QT011' => 'ChÆ°a cÃ³ module Ä‘Äƒng kÃ½ nguyá»‡n vá»ng ca',
+                default => 'LuÃ´n Ä‘Æ°á»£c kiá»ƒm tra',
             };
             if ($code === 'QT012' && $policy['max_consecutive_nights'] !== null) {
-                $configuration .= ' · tối đa ' . $policy['max_consecutive_nights'] . ' ca';
+                $configuration .= ' Â· tá»‘i Ä‘a ' . $policy['max_consecutive_nights'] . ' ca';
             }
 
             $catalog[] = [
@@ -1004,10 +1004,10 @@ class SchedulePlanner extends BaseModel
                 'available' => $available,
                 'status' => $status,
                 'status_label' => [
-                    'active' => 'Đang áp dụng',
-                    'inactive' => 'Đã tắt',
-                    'not_configured' => 'Chưa cấu hình',
-                    'unavailable' => 'Chưa hỗ trợ dữ liệu',
+                    'active' => 'Äang Ã¡p dá»¥ng',
+                    'inactive' => 'ÄÃ£ táº¯t',
+                    'not_configured' => 'ChÆ°a cáº¥u hÃ¬nh',
+                    'unavailable' => 'ChÆ°a há»— trá»£ dá»¯ liá»‡u',
                 ][$status],
                 'configuration' => $configuration,
                 'priority_order' => $setting['priority_order'],
@@ -1021,12 +1021,12 @@ class SchedulePlanner extends BaseModel
     private function formatHourLimits(array $policy): string
     {
         $daily = $policy['max_daily_minutes'] === null
-            ? 'không giới hạn/ngày'
-            : 'tối đa ' . ($policy['max_daily_minutes'] / 60) . ' giờ/ngày';
+            ? 'khÃ´ng giá»›i háº¡n/ngÃ y'
+            : 'tá»‘i Ä‘a ' . ($policy['max_daily_minutes'] / 60) . ' giá»/ngÃ y';
         $weekly = $policy['max_weekly_minutes'] === null
-            ? 'không giới hạn/tuần'
-            : 'tối đa ' . ($policy['max_weekly_minutes'] / 60) . ' giờ/tuần';
-        return $daily . ' · ' . $weekly;
+            ? 'khÃ´ng giá»›i háº¡n/tuáº§n'
+            : 'tá»‘i Ä‘a ' . ($policy['max_weekly_minutes'] / 60) . ' giá»/tuáº§n';
+        return $daily . ' Â· ' . $weekly;
     }
 
     private function parseHours($value, string $label): ?float
@@ -1035,14 +1035,14 @@ class SchedulePlanner extends BaseModel
             return null;
         }
         if (!is_int($value) && !is_float($value) && !is_string($value)) {
-            throw new InvalidArgumentException('Giá trị ' . $label . ' không hợp lệ.');
+            throw new InvalidArgumentException('GiÃ¡ trá»‹ ' . $label . ' khÃ´ng há»£p lá»‡.');
         }
         if (!is_numeric($value)) {
-            throw new InvalidArgumentException('Giá trị ' . $label . ' không hợp lệ.');
+            throw new InvalidArgumentException('GiÃ¡ trá»‹ ' . $label . ' khÃ´ng há»£p lá»‡.');
         }
         $hours = (float) $value;
         if (!is_finite($hours) || $hours < 0) {
-            throw new InvalidArgumentException('Giá trị ' . $label . ' không hợp lệ.');
+            throw new InvalidArgumentException('GiÃ¡ trá»‹ ' . $label . ' khÃ´ng há»£p lá»‡.');
         }
         return $hours;
     }
@@ -1050,16 +1050,16 @@ class SchedulePlanner extends BaseModel
     private function reasonLabels(array $reasons): string
     {
         $labels = [
-            'inactive' => 'QT007: nhân viên đã ngừng hoạt động',
-            'terminated' => 'QT007: đã đến ngày nghỉ việc',
-            'position' => 'QT001: chức vụ không phù hợp',
-            'previously_cancelled' => 'QT003: ca này đã từng bị hủy',
-            'approved_leave' => 'QT004: có lịch nghỉ phép đã duyệt',
-            'schedule_conflict' => 'QT003: bị trùng lịch',
-            'insufficient_rest' => 'QT006: không đủ thời gian nghỉ giữa ca',
-            'daily_limit' => 'QT005: vượt giới hạn giờ trong ngày',
-            'weekly_limit' => 'QT005: vượt giới hạn giờ trong tuần',
-            'night_streak_limit' => 'QT012: vượt số ca đêm liên tiếp tối đa',
+            'inactive' => 'QT007: nhÃ¢n viÃªn Ä‘Ã£ ngá»«ng hoáº¡t Ä‘á»™ng',
+            'terminated' => 'QT007: Ä‘Ã£ Ä‘áº¿n ngÃ y nghá»‰ viá»‡c',
+            'position' => 'QT001: chá»©c vá»¥ khÃ´ng phÃ¹ há»£p',
+            'previously_cancelled' => 'QT003: ca nÃ y Ä‘Ã£ tá»«ng bá»‹ há»§y',
+            'approved_leave' => 'QT004: cÃ³ lá»‹ch nghá»‰ phÃ©p Ä‘Ã£ duyá»‡t',
+            'schedule_conflict' => 'QT003: bá»‹ trÃ¹ng lá»‹ch',
+            'insufficient_rest' => 'QT006: khÃ´ng Ä‘á»§ thá»i gian nghá»‰ giá»¯a ca',
+            'daily_limit' => 'QT005: vÆ°á»£t giá»›i háº¡n giá» trong ngÃ y',
+            'weekly_limit' => 'QT005: vÆ°á»£t giá»›i háº¡n giá» trong tuáº§n',
+            'night_streak_limit' => 'QT012: vÆ°á»£t sá»‘ ca Ä‘Ãªm liÃªn tiáº¿p tá»‘i Ä‘a',
         ];
         return implode(', ', array_map(
             static fn (string $reason): string => $labels[$reason] ?? $reason,
@@ -1071,7 +1071,7 @@ class SchedulePlanner extends BaseModel
     {
         $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
         if (!$parsed || $parsed->format('Y-m-d') !== $date) {
-            throw new InvalidArgumentException('Ngày không hợp lệ.');
+            throw new InvalidArgumentException('NgÃ y khÃ´ng há»£p lá»‡.');
         }
     }
 }

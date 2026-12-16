@@ -70,6 +70,8 @@ Get-Content -Raw .\database\migrations\2026-12-07-merge-employee-profile-into-us
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 Get-Content -Raw .\database\migrations\2026-12-09-enable-multiple-user-roles.sql |
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
+Get-Content -Raw .\database\migrations\2026-12-10-create-account-approval-activation.sql |
+    & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 ```
 
 Migration ngày 07/12/2026 bổ sung email công việc, giới tính, địa chỉ, CCCD và số điện thoại khẩn cấp vào `lumicine_users`. Hồ sơ chi tiết lấy thông tin tài khoản qua `lumicine_users.employee_id`; HR và giám đốc được cấp `employees.sensitive.view`, còn người dùng chỉ được xem dữ liệu nhạy cảm của tài khoản gắn với chính hồ sơ mình. HR/giám đốc có thể nhập và lưu dữ liệu ở tab **Cá nhân** trong hồ sơ chi tiết; thao tác yêu cầu quyền `employees.manage` cùng `employees.sensitive.view`. Các trường mới để `NULL` cho dữ liệu cũ; nhân viên cần được liên kết với tài khoản để lưu vào `lumicine_users`.
@@ -115,7 +117,7 @@ Kiểm tra trên localhost sau khi chạy migration và đăng nhập bằng hai
 
 ## RBAC và kiểm tra API
 
-`database/migrations/2026-12-01-enforce-rbac.sql` đặt permission matrix cơ sở. Sau đó chạy `database/migrations/2026-12-02-align-rbac-workflows.sql` để áp dụng ma trận nghiệp vụ mới và thêm trạng thái/audit cho các bước duyệt. Chạy tiếp `database/migrations/2026-12-02-separate-personal-and-management-areas.sql` để cấp các permission cá nhân hiện có cho mọi role trừ Chủ tịch, rồi chạy `database/migrations/2026-12-09-enable-multiple-user-roles.sql` sau khi các migration RBAC trước đó hoàn tất. Migration mới bỏ unique riêng trên `user_id`, bảo đảm unique cặp `(user_id, role_id)` và thêm role chính hiện tại vào bảng liên kết nếu còn thiếu; không xóa tài khoản, role hoặc phân công role đã tồn tại. Sao lưu database trước khi chạy.
+`database/migrations/2026-12-01-enforce-rbac.sql` đặt permission matrix cơ sở. Sau đó chạy `database/migrations/2026-12-02-align-rbac-workflows.sql` để áp dụng ma trận nghiệp vụ mới và thêm trạng thái/audit cho các bước duyệt. Chạy tiếp `database/migrations/2026-12-02-separate-personal-and-management-areas.sql` để cấp các permission cá nhân hiện có cho mọi role trừ Chủ tịch, rồi chạy `database/migrations/2026-12-09-enable-multiple-user-roles.sql` sau khi các migration RBAC trước đó hoàn tất. Migration này bảo toàn role hiện tại và bổ sung unique cặp `(user_id, role_id)`. Cuối cùng chạy `database/migrations/2026-12-10-create-account-approval-activation.sql` để cấp quyền đề xuất/phê duyệt và tạo bảng đề xuất/lịch sử/kích hoạt; migration không xóa role hay phân công hiện có. Sao lưu database trước khi chạy.
 
 Các role hiện có: `chairman`, `deputy_chairman`, `director`, `deputy_director`, `department_head`, `department_deputy`, `hr`, `accountant`, `employee`. `lumicine_user_roles` là nguồn các role được gán và permission của tài khoản được tổng hợp từ tất cả role đang hoạt động. `lumicine_users.role` tiếp tục lưu role chính để xác định phạm vi dữ liệu; role phụ không tự mở rộng phạm vi phòng ban/toàn công ty. Khi gán nhiều role, giao diện yêu cầu chọn role chính một cách tường minh. API kiểm tra permission và scope ở backend; các luồng duyệt vẫn kiểm tra quyền, phạm vi và chặn người duyệt xử lý đơn của chính mình.
 
@@ -157,6 +159,7 @@ Kiểm thử RBAC tự động:
 php tests\RbacPermissionMatrixTest.php
 php tests\RbacApiPermissionTest.php
 php tests\RbacMultiRoleTest.php
+php tests\AccountApprovalWorkflowTest.php
 php tests\WorkScheduleTest.php
 php tests\SchedulePlanningEngineTest.php
 ```
@@ -223,8 +226,9 @@ Trang nhân viên và quản trị đọc/ghi dữ liệu qua PHP/MySQL; trình 
 - Khi quản lý phân ca, cập nhật/hủy ca hoặc duyệt/từ chối đơn nghỉ phép và tăng ca, nhân viên có tài khoản liên kết sẽ nhận thông báo trong `lumicine_notifications`. Chuông số trên các trang nhân viên cập nhật định kỳ; mở trang Thông báo sẽ đánh dấu các thông báo đã đọc.
 - Khi lưu hoặc sửa ca, máy chủ khóa hồ sơ nhân viên trong transaction và kiểm tra lịch `DA_PHAN` của ngày liền trước, ngày được chọn và ngày liền sau; ca qua đêm, lịch bị sửa và thời gian nghỉ tối thiểu đã cấu hình đều được xử lý. Lịch tự động tiếp tục kiểm tra lịch hiện hữu và các lịch vừa thêm trong cùng transaction; lịch `HUY` không được tính là ca đang có hiệu lực.
 - Tại **Quản lý nhân viên**, quản trị viên có thể thêm/sửa hồ sơ nhân viên, phân phòng ban, ngừng hoạt động hoặc kích hoạt lại hồ sơ, đồng thời thêm/sửa/xóa phòng ban. Ngừng hoạt động là khóa mềm để giữ lịch sử phân ca và chấm công; phòng ban đang được gán cho nhân viên không thể xóa. Khi đổi mã nhân viên đã liên kết với tài khoản, mapping được cập nhật cùng giao dịch.
-- Tại **Quản lý tài khoản**, quản trị viên có thể tạo, sửa tên đăng nhập, đặt lại mật khẩu, gán nhiều role và xóa tài khoản nhân viên. Mỗi nhân viên chỉ có một tài khoản; mật khẩu luôn được lưu bằng `password_hash` và không thể xem lại. Xóa tài khoản không xóa hồ sơ nhân viên.
-- Nhân viên có thể đổi mật khẩu trong **Hồ sơ cá nhân** bằng cách xác nhận mật khẩu hiện tại. Tài khoản nhân viên mới và các tài khoản đang có tại thời điểm chạy migration được chuyển đến màn hình riêng ngay sau khi đăng nhập; nhân viên có thể đổi mật khẩu hoặc giữ mật khẩu hiện tại. Chọn “Không hiện lại” sẽ lưu lựa chọn bỏ lời nhắc ở các lần đăng nhập sau; giữ mật khẩu mà không chọn thì lời nhắc sẽ xuất hiện lại ở lần đăng nhập kế tiếp.
+- Tại **Quản lý tài khoản**, HR lập bản nháp hoặc gửi đề xuất tạo/sửa tên đăng nhập, liên kết nhân viên và gán nhiều role; `user_roles` và liên kết tài khoản chỉ được cập nhật khi Giám đốc phê duyệt. Endpoint liên kết trực tiếp chỉ cho phép xem, không cho ghi ngoài quy trình đề xuất. Đề xuất lưu trạng thái, người tạo, người xử lý, thời điểm và ảnh chụp nội dung qua các bước. Tài khoản mới chỉ được tạo ở trạng thái chưa kích hoạt sau khi duyệt.
+- Khi duyệt tài khoản mới, chỉ Giám đốc nhận liên kết kích hoạt dùng một lần, hết hạn sau 48 giờ; database chỉ lưu SHA-256 của token. Giám đốc có thể cấp lại liên kết nếu hết hạn. Nhân viên tự đặt mật khẩu qua liên kết; máy chủ lưu `password_hash` rồi mới kích hoạt đăng nhập. Biểu mẫu quản lý tài khoản không nhận mật khẩu; sửa tên đăng nhập/role không thay đổi mật khẩu hiện tại.
+- Nhân viên có thể đổi mật khẩu trong **Hồ sơ cá nhân** bằng cách xác nhận mật khẩu hiện tại. Các tài khoản hiện hữu tiếp tục dùng cơ chế đổi mật khẩu và nhắc đổi hiện tại; luồng kích hoạt chỉ áp dụng cho tài khoản mới tạo qua đề xuất được duyệt.
 - Nhân viên chỉ xem lịch của mã nhân viên được liên kết với tài khoản.
 - Chấm công chỉ được ghi nhận trong ngày hiện tại khi nhân viên có phân ca. Thời gian lấy từ máy chủ; dữ liệu vào/ra được ghi vào `cham_cong`.
 - Chấm công khuôn mặt yêu cầu đăng ký ba descriptor (nhìn thẳng và xoay hai bên) trước lần chấm công đầu tiên; xác thực quét tự động và so khớp với các góc đã đăng ký. Descriptor được lưu trong `lumicine_face_profiles`; ứng dụng không lưu ảnh khuôn mặt riêng. Trình duyệt cần truy cập camera qua `localhost` hoặc HTTPS, và mô hình nhận diện được tải từ CDN.

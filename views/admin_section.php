@@ -10,7 +10,6 @@ $hasAnyPermission = static fn (array $codes): bool => array_intersect($codes, $p
 $canManageEmployees = in_array('employees.manage', $permissionCodes, true);
 $canManageDepartments = in_array('departments.manage', $permissionCodes, true);
 $canManageAccounts = in_array('accounts.manage', $permissionCodes, true);
-$canManageAccountRoles = in_array('permissions.manage', $permissionCodes, true);
 $canAssignShifts = in_array('shift.assign', $permissionCodes, true);
 $canManageShiftTypes = in_array('shifts.manage', $permissionCodes, true);
 $canShowAdminNotifications = $hasPermission('notifications.self');
@@ -618,9 +617,11 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                     <div class="table-card-header workforce-card-header">
                         <div>
                             <h2 id="employee-accounts-title">Tài khoản nhân viên</h2>
-                            <p>Mỗi hồ sơ nhân viên có một tài khoản; tài khoản có thể được gán nhiều vai trò. Mật khẩu được lưu dạng mã hóa và không thể xem lại.</p>
+                            <p>Mỗi hồ sơ nhân viên có một tài khoản; thay đổi tài khoản và nhiều vai trò cần Giám đốc phê duyệt.</p>
                         </div>
-                        <button class="button button-primary" type="button" id="add-employee-account" <?= !$canManageAccounts ? 'hidden' : ($accountEmployees === [] ? 'disabled' : '') ?>><i class="bi bi-person-plus"></i> Thêm tài khoản</button>
+                        <?php if ($canProposeAccountChanges): ?>
+                            <button class="button button-primary" type="button" id="add-employee-account" <?= $accountEmployees === [] ? 'disabled' : '' ?>><i class="bi bi-person-plus"></i> Đề xuất tài khoản</button>
+                        <?php endif; ?>
                     </div>
                     <?php if ($accountEmployees === []): ?><p class="account-management-feedback">Không có nhân viên đang làm việc chưa được cấp tài khoản.</p><?php endif; ?>
                     <p class="account-management-feedback" id="employee-accounts-feedback" role="status" aria-live="polite"></p>
@@ -633,7 +634,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                     <tr><td colspan="6">Chưa có tài khoản nhân viên.</td></tr>
                                 <?php else: ?>
                                     <?php foreach ($employeeAccounts as $account): ?>
-                                        <tr data-account-row data-id="<?= (int) $account['id'] ?>" data-username="<?= $escape($account['username']) ?>" data-role="<?= $escape($account['role']) ?>" data-roles="<?= $escape(implode(',', $account['role_codes'])) ?>">
+                                        <tr data-account-row data-id="<?= (int) $account['id'] ?>" data-username="<?= $escape($account['username']) ?>" data-employee-id="<?= (int) $account['employee_id'] ?>" data-employee-label="<?= $escape($account['code'] . ' — ' . $account['employee_name']) ?>" data-role="<?= $escape($account['role']) ?>" data-roles="<?= $escape(implode(',', $account['role_codes'])) ?>">
                                             <td><?= $escape($account['code'] ?? '—') ?></td>
                                             <td><?= $escape($account['employee_name']) ?></td>
                                             <td><?= $escape($account['position'] !== '' ? $account['position'] : 'Chưa cập nhật') ?></td>
@@ -641,11 +642,21 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                                 <?= $escape(implode(', ', $account['role_names'])) ?>
                                                 <small class="account-role-secondary">Vai trò chính xác định phạm vi: <?= $escape($account['role_name']) ?></small>
                                             </td>
-                                            <td><strong><?= $escape($account['username']) ?></strong></td>
-                                            <td class="workforce-row-actions"><?php if ($canManageAccounts && (int) $account['id'] !== (int) $currentUser['id']): ?>
-                                                <button class="button button-outline" type="button" data-edit-account>Sửa</button>
-                                                <?php if ($account['role'] === 'employee'): ?><button class="button button-light" type="button" data-delete-account>Xóa</button><?php endif; ?>
-                                            <?php endif; ?></td>
+                                            <td>
+                                                <strong><?= $escape($account['username']) ?></strong>
+                                                <?php if ((int) $account['pending_activation'] === 1): ?><small class="account-role-secondary">Chưa kích hoạt</small><?php elseif ((int) $account['is_active'] !== 1): ?><small class="account-role-secondary">Đang bị khóa</small><?php endif; ?>
+                                            </td>
+                                            <td class="workforce-row-actions">
+                                                <?php if ($canProposeAccountChanges && (int) $account['id'] !== (int) $currentUser['id']): ?>
+                                                    <button class="button button-outline" type="button" data-edit-account>Đề xuất sửa</button>
+                                                <?php endif; ?>
+                                                <?php if ($canReviewAccountChanges && (int) $account['pending_activation'] === 1 && (int) $account['is_active'] !== 1): ?>
+                                                    <button class="button button-outline" type="button" data-reissue-activation="<?= (int) $account['id'] ?>">Tạo lại liên kết</button>
+                                                <?php endif; ?>
+                                                <?php if ($canManageAccounts && (int) $account['id'] !== (int) $currentUser['id'] && $account['role'] === 'employee'): ?>
+                                                    <button class="button button-light" type="button" data-delete-account>Xóa</button>
+                                                <?php endif; ?>
+                                            </td>
                                         </tr>
                                     <?php endforeach; ?>
                                 <?php endif; ?>
@@ -653,7 +664,80 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                         </table>
                     </div>
                 </section>
-                <p class="account-password-note"><i class="bi bi-shield-lock"></i> Khi sửa tài khoản, để trống mật khẩu nếu không muốn thay đổi. Để đổi mật khẩu, nhập mật khẩu mới.</p>
+                <section class="data-card account-proposals" aria-labelledby="account-proposals-title">
+                    <div class="table-card-header workforce-card-header">
+                        <div>
+                            <h2 id="account-proposals-title">Đề xuất tài khoản</h2>
+                            <p><?= $canReviewAccountChanges ? 'Xem nội dung, người đề xuất và lịch sử trước khi quyết định.' : 'Theo dõi trạng thái đề xuất đã gửi cho Giám đốc.' ?></p>
+                        </div>
+                    </div>
+                    <p class="account-management-feedback" id="account-proposals-feedback" role="status" aria-live="polite"></p>
+                    <div class="table-wrap">
+                        <table class="employee-table">
+                            <thead><tr><th>Nhân viên / tên đăng nhập</th><th>Vai trò đề xuất</th><th>Người đề xuất</th><th>Trạng thái / xử lý</th><th>Lịch sử / thao tác</th></tr></thead>
+                            <tbody id="account-proposals-table">
+                                <?php if ($accountProposals === []): ?>
+                                    <tr><td colspan="5">Chưa có đề xuất tài khoản.</td></tr>
+                                <?php else: ?>
+                                    <?php foreach ($accountProposals as $proposal): ?>
+                                        <?php
+                                            $proposalChanges = $proposal['proposed_changes'];
+                                            $proposalStatusLabels = [
+                                                'draft' => 'Bản nháp',
+                                                'pending' => 'Chờ phê duyệt',
+                                                'approved' => 'Đã phê duyệt',
+                                                'rejected' => 'Đã từ chối',
+                                                'cancelled' => 'Đã hủy',
+                                            ];
+                                            $proposalChangesJson = json_encode(
+                                                $proposalChanges,
+                                                JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+                                            );
+                                        ?>
+                                        <tr data-proposal-row data-id="<?= (int) $proposal['id'] ?>" data-status="<?= $escape($proposal['status']) ?>" data-type="<?= $escape($proposal['proposal_type']) ?>" data-changes="<?= $escape($proposalChangesJson) ?>">
+                                            <td>
+                                                <?= $escape($proposal['employee_name']) ?> (<?= $escape($proposal['employee_code']) ?>)
+                                                <small class="account-role-secondary"><?= $escape($proposalChanges['username']) ?> · <?= $proposal['proposal_type'] === 'create' ? 'Tạo mới' : 'Cập nhật' ?></small>
+                                                <?php if ($proposal['proposal_type'] === 'update'): ?><small class="account-role-secondary">Liên kết trước đề xuất: <?= $escape($proposal['previous_employee_code'] ?? '—') ?> — <?= $escape($proposal['previous_employee_name'] ?? 'Không còn hồ sơ') ?></small><?php endif; ?>
+                                            </td>
+                                            <td><?= $escape(implode(', ', $proposal['role_names'])) ?><small class="account-role-secondary">Vai trò chính: <?= $escape($proposalChanges['scopeRole']) ?></small></td>
+                                            <td><?= $escape($proposal['proposer_name'] ?? 'Tài khoản đã xóa') ?><small class="account-role-secondary"><?= $escape($proposal['submitted_at'] ?? $proposal['created_at']) ?></small></td>
+                                            <td>
+                                                <strong><?= $escape($proposalStatusLabels[$proposal['status']] ?? $proposal['status']) ?></strong>
+                                                <?php if ($proposal['reviewer_name'] !== null): ?><small class="account-role-secondary"><?= $escape($proposal['reviewer_name']) ?> · <?= $escape($proposal['decided_at']) ?></small><?php endif; ?>
+                                                <?php if ($proposal['decision_note'] !== null && $proposal['decision_note'] !== ''): ?><small class="account-role-secondary"><?= $escape($proposal['decision_note']) ?></small><?php endif; ?>
+                                            </td>
+                                            <td class="workforce-row-actions">
+                                                <?php if ($canReviewAccountChanges && $proposal['status'] === 'pending'): ?>
+                                                    <button class="button button-primary" type="button" data-approve-proposal>Duyệt</button>
+                                                    <button class="button button-light" type="button" data-reject-proposal>Từ chối</button>
+                                                <?php endif; ?>
+                                                <?php if ($canProposeAccountChanges && (int) $proposal['proposed_by'] === (int) $currentUser['id'] && $proposal['status'] === 'draft'): ?>
+                                                    <button class="button button-outline" type="button" data-edit-proposal>Sửa nháp</button>
+                                                <?php endif; ?>
+                                                <?php if ($canProposeAccountChanges && (int) $proposal['proposed_by'] === (int) $currentUser['id'] && in_array($proposal['status'], ['draft', 'pending'], true)): ?>
+                                                    <button class="button button-light" type="button" data-cancel-proposal>Hủy</button>
+                                                <?php endif; ?>
+                                                <details>
+                                                    <summary>Chi tiết / lịch sử</summary>
+                                                    <ul>
+                                                        <?php foreach ($proposal['events'] as $event): ?>
+                                                            <li>
+                                                                <?= $escape($event['created_at']) ?> · <?= $escape($event['actor_name'] ?? 'Tài khoản đã xóa') ?> · <?= $escape($event['action']) ?>
+                                                                <?php if (!empty($event['details']['changes'])): ?><small><?= $escape(json_encode($event['details']['changes'], JSON_UNESCAPED_UNICODE)) ?></small><?php endif; ?>
+                                                                <?php if (!empty($event['details']['decision_note'])): ?><small><?= $escape($event['details']['decision_note']) ?></small><?php endif; ?>
+                                                            </li>
+                                                        <?php endforeach; ?>
+                                                    </ul>
+                                                </details>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
             <?php elseif ($section === 'settings'): ?>
                 <section class="data-card"><div class="table-card-header"><div><h2>Cài đặt hệ thống</h2><p>Cấu hình chung cho LumiCine.</p></div></div><div class="settings-grid"><label>Giờ bắt đầu ca<input type="time" value="08:00"></label><label>Giờ kết thúc ca<input type="time" value="17:00"></label><label>Ngày công chuẩn/tháng<input type="number" min="1" max="31" value="22"></label><button class="button button-primary" type="button">Lưu cài đặt</button></div></section>
                 <section class="data-card" aria-labelledby="payroll-settings-title">
@@ -807,14 +891,16 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
         </form>
     </dialog>
 <?php endif; ?>
-<?php if ($section === 'accounts'): ?>
+<?php if ($section === 'accounts' && $canProposeAccountChanges): ?>
     <dialog class="holiday-dialog workforce-dialog account-dialog" id="employee-account-dialog">
         <form class="holiday-dialog-content workforce-form" id="employee-account-form">
             <header class="dialog-heading">
-                <div><span class="page-kicker"><span></span> TÀI KHOẢN NHÂN VIÊN</span><h2 id="employee-account-dialog-title">Thêm tài khoản</h2><p>Mật khẩu phải có ít nhất 8 ký tự; hệ thống chỉ lưu mật khẩu dạng băm.</p></div>
+                <div><span class="page-kicker"><span></span> TÀI KHOẢN NHÂN VIÊN</span><h2 id="employee-account-dialog-title">Đề xuất tài khoản</h2><p>Thay đổi tên đăng nhập, nhân viên hoặc vai trò chỉ được áp dụng sau khi Giám đốc phê duyệt. Tài khoản mới được kích hoạt bằng liên kết để nhân viên tự đặt mật khẩu.</p></div>
                 <button class="dialog-close" type="button" data-close-account-dialog aria-label="Đóng"><i class="bi bi-x-lg"></i></button>
             </header>
             <input id="employee-account-id" type="hidden">
+            <input id="employee-account-proposal-id" type="hidden">
+            <input id="employee-account-proposal-type" type="hidden" value="create">
             <label class="dialog-field" id="account-employee-field">Nhân viên
                 <select id="account-employee" required>
                     <option value="">Chọn nhân viên</option>
@@ -824,30 +910,28 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                 </select>
             </label>
             <label class="dialog-field">Tên đăng nhập<input id="account-username" type="text" maxlength="190" autocomplete="username" required></label>
-            <label class="dialog-field" id="account-password-field">Mật khẩu<input id="account-password" type="password" minlength="8" maxlength="72" autocomplete="new-password"></label>
-            <?php if ($canManageAccountRoles): ?>
-                <fieldset class="account-role-fieldset" id="account-roles-field">
-                    <legend>Vai trò truy cập</legend>
-                    <div class="account-role-checkboxes">
+            <fieldset class="account-role-fieldset" id="account-roles-field">
+                <legend>Vai trò truy cập</legend>
+                <div class="account-role-checkboxes">
+                    <?php foreach ($accountRoleOptions as $roleOption): ?>
+                        <label><input type="checkbox" data-account-role value="<?= $escape($roleOption['code']) ?>"> <?= $escape($roleOption['name']) ?></label>
+                    <?php endforeach; ?>
+                </div>
+                <label class="dialog-field" for="account-scope-role">Vai trò chính xác định phạm vi dữ liệu
+                    <select id="account-scope-role" required>
+                        <option value="">Chọn vai trò chính</option>
                         <?php foreach ($accountRoleOptions as $roleOption): ?>
-                            <label><input type="checkbox" data-account-role value="<?= $escape($roleOption['code']) ?>"> <?= $escape($roleOption['name']) ?></label>
+                            <option value="<?= $escape($roleOption['code']) ?>"><?= $escape($roleOption['name']) ?></option>
                         <?php endforeach; ?>
-                    </div>
-                    <label class="dialog-field" for="account-scope-role">Vai trò chính xác định phạm vi dữ liệu
-                        <select id="account-scope-role" required>
-                            <option value="">Chọn vai trò chính</option>
-                            <?php foreach ($accountRoleOptions as $roleOption): ?>
-                                <option value="<?= $escape($roleOption['code']) ?>"><?= $escape($roleOption['name']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </label>
-                    <p class="account-role-help">Vai trò phụ cấp quyền nhưng không tự mở rộng phạm vi phòng ban/toàn công ty của vai trò chính.</p>
-                </fieldset>
-            <?php endif; ?>
+                    </select>
+                </label>
+                <p class="account-role-help">Vai trò phụ cấp quyền nhưng không tự mở rộng phạm vi phòng ban/toàn công ty của vai trò chính.</p>
+            </fieldset>
             <p class="workforce-dialog-feedback" id="employee-account-dialog-feedback" role="status" aria-live="polite"></p>
             <footer class="dialog-actions">
                 <button class="button button-light" type="button" data-close-account-dialog>Hủy</button>
-                <button class="button button-primary" type="submit" id="save-employee-account">Lưu tài khoản</button>
+                <button class="button button-outline" type="button" id="save-account-draft">Lưu nháp</button>
+                <button class="button button-primary" type="submit" id="save-employee-account">Gửi Giám đốc</button>
             </footer>
         </form>
     </dialog>
