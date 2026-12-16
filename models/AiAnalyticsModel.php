@@ -22,7 +22,7 @@ class AiAnalyticsModel extends BaseModel
         }
 
         $employeeSql = 'SELECT COUNT(*) AS total
-                        FROM employees e
+                        FROM nhan_vien e
                         WHERE ' . implode(' AND ', $employeeWhere);
         $employeeStatement = $this->pdo->prepare($employeeSql);
         $employeeStatement->execute($parameters);
@@ -50,8 +50,8 @@ class AiAnalyticsModel extends BaseModel
 
         $departmentSql = 'SELECT d.id, d.department_name,
                                  COUNT(e.id) AS employee_count
-                          FROM departments d
-                          LEFT JOIN employees e
+                          FROM phong_ban d
+                          LEFT JOIN nhan_vien e
                             ON e.department_id = d.id
                            AND e.status = 1';
         $scopeFilter = $this->scopeWhere('e', $scope, 'employee');
@@ -83,11 +83,11 @@ class AiAnalyticsModel extends BaseModel
         }
         $attendanceSql = 'SELECT
                             COUNT(*) AS total_records,
-                            SUM(CASE WHEN a.status = \'late\' OR a.late_minutes > 0 THEN 1 ELSE 0 END) AS late_records,
-                            SUM(CASE WHEN a.status = \'absent\' THEN 1 ELSE 0 END) AS absent_records,
-                            SUM(CASE WHEN a.status = \'present\' OR a.status = \'late\' THEN 1 ELSE 0 END) AS present_records
-                          FROM attendance_records a
-                          JOIN employees e ON e.id = a.employee_id
+                            SUM(CASE WHEN a.late_minutes > 0 THEN 1 ELSE 0 END) AS late_records,
+                            SUM(CASE WHEN a.status = \'VANG_MAT\' THEN 1 ELSE 0 END) AS absent_records,
+                            SUM(CASE WHEN a.status IN (\'DANG_LAM\', \'DA_HOAN_THANH\') THEN 1 ELSE 0 END) AS present_records
+                          FROM cham_cong a
+                          JOIN nhan_vien e ON e.id = a.employee_id
                           WHERE ' . implode(' AND ', $attendanceWhere);
         $attendanceStatement = $this->pdo->prepare($attendanceSql);
         $attendanceStatement->execute($attendanceParameters);
@@ -108,10 +108,10 @@ class AiAnalyticsModel extends BaseModel
         }
         $leaveSql = 'SELECT
                         COUNT(*) AS total_requests,
-                        SUM(CASE WHEN l.status = \'pending\' THEN 1 ELSE 0 END) AS pending_requests,
-                        SUM(CASE WHEN l.status IN (\'approved\',\'completed\') THEN 1 ELSE 0 END) AS approved_requests
-                     FROM lumicine_leave_requests l
-                     JOIN employees e ON e.id = l.employee_id
+                        SUM(CASE WHEN l.status = \'CHO_DUYET\' THEN 1 ELSE 0 END) AS pending_requests,
+                        SUM(CASE WHEN l.status = \'DA_DUYET\' THEN 1 ELSE 0 END) AS approved_requests
+                     FROM don_nghi_phep l
+                     JOIN nhan_vien e ON e.id = l.employee_id
                      WHERE ' . implode(' AND ', $leaveWhere);
         $leaveStatement = $this->pdo->prepare($leaveSql);
         $leaveStatement->execute($leaveParameters);
@@ -130,10 +130,10 @@ class AiAnalyticsModel extends BaseModel
         }
         $overtimeSql = 'SELECT
                             COUNT(*) AS total_requests,
-                            SUM(CASE WHEN o.status = \'pending\' THEN 1 ELSE 0 END) AS pending_requests,
+                            SUM(CASE WHEN o.status = \'CHO_DUYET\' THEN 1 ELSE 0 END) AS pending_requests,
                             COALESCE(SUM(o.overtime_minutes),0) AS overtime_minutes
-                        FROM overtime_requests o
-                        JOIN employees e ON e.id = o.employee_id
+                        FROM don_tang_ca o
+                        JOIN nhan_vien e ON e.id = o.employee_id
                         WHERE ' . implode(' AND ', $overtimeWhere);
         $overtimeStatement = $this->pdo->prepare($overtimeSql);
         $overtimeStatement->execute($overtimeParameters);

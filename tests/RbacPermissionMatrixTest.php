@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 $baseMigration = file_get_contents(__DIR__ . '/../database/migrations/2026-12-01-enforce-rbac.sql');
 $workflowMigration = file_get_contents(__DIR__ . '/../database/migrations/2026-12-02-align-rbac-workflows.sql');

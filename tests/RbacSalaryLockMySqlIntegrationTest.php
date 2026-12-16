@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 $integrationMainDatabase = (string) (
     getenv('LUMICINE_DB_NAME') ?: 'data_employments'
@@ -461,17 +461,7 @@ foreach ($schemaFiles as $schemaFile) {
 }
 
 $pdo->exec(
-    "INSERT INTO phong_ban (id, department_name) VALUES
-    'CREATE TABLE IF NOT EXISTS attendance_records (
-        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-        employee_id INT NOT NULL,
-        work_date DATE NOT NULL,
-        status VARCHAR(32) NOT NULL,
-        PRIMARY KEY (id)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
-);
-$pdo->exec(
-    'CREATE TABLE IF NOT EXISTS overtime_requests (
+    'CREATE TABLE IF NOT EXISTS don_tang_ca (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         employee_id INT NOT NULL,
         start_at DATETIME NOT NULL,
@@ -481,7 +471,7 @@ $pdo->exec(
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
 );
 $pdo->exec(
-    'CREATE TABLE IF NOT EXISTS lumicine_contracts (
+    'CREATE TABLE IF NOT EXISTS hop_dong (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         employee_id INT NOT NULL,
         basic_salary DECIMAL(15,2) NOT NULL DEFAULT 0,
@@ -493,19 +483,19 @@ $pdo->exec(
 );
 
 $pdo->exec(
-    "INSERT INTO departments (id, department_name) VALUES
+    "INSERT INTO phong_ban (id, department_name) VALUES
         (10, 'Test Department A'), (20, 'Test Department B')"
 );
 $terminationDateColumn = $pdo->prepare(
     'SELECT COUNT(*)
      FROM information_schema.columns
      WHERE table_schema = DATABASE()
-       AND table_name = \'employees\'
+       AND table_name = \'nhan_vien\'
        AND column_name = \'termination_date\''
 );
 $terminationDateColumn->execute();
 if ((int) $terminationDateColumn->fetchColumn() === 0) {
-    $pdo->exec('ALTER TABLE employees ADD COLUMN termination_date DATE NULL');
+    $pdo->exec('ALTER TABLE nhan_vien ADD COLUMN termination_date DATE NULL');
 }
 $employeeInsert = $pdo->prepare(
     'INSERT INTO nhan_vien (id, employee_code, full_name, department_id, status)
@@ -633,11 +623,11 @@ foreach (['employee', 'accountant'] as $roleCode) {
 $multiRoleAuthorization = new AuthorizationModel();
 $multiRolePermissions = $multiRoleAuthorization->permissionCodes($multiRoleUserId);
 $multiRoleScope = $multiRoleAuthorization->scopeForUser($multiRoleUserId, 'employee', null);
-$primaryRoleRow = $pdo->prepare('SELECT role FROM lumicine_users WHERE id = :id');
+$primaryRoleRow = $pdo->prepare('SELECT role FROM nguoi_dung WHERE id = :id');
 $primaryRoleRow->execute(['id' => $multiRoleUserId]);
 $multiRolePrimaryRole = (string) $primaryRoleRow->fetchColumn();
 $multiRoleScopeRows = $pdo->prepare(
-    'SELECT scope_type, department_id, employee_id FROM lumicine_management_scopes WHERE user_id = :id'
+    'SELECT scope_type, department_id, employee_id FROM pham_vi_quan_ly WHERE user_id = :id'
 );
 $multiRoleScopeRows->execute(['id' => $multiRoleUserId]);
 $multiRoleScopeData = $multiRoleScopeRows->fetchAll();
@@ -768,12 +758,12 @@ integrationAssert(
 );
 
 $beforeLockedEdit = $pdo->prepare(
-    'SELECT net_salary FROM lumicine_salary WHERE id = :id'
+    'SELECT net_salary FROM luong WHERE id = :id'
 );
 $beforeLockedEdit->execute(['id' => $salaryIds['head_in_scope']]);
 $lockedNetBeforeEdit = $beforeLockedEdit->fetchColumn();
 $lockedEdit = $pdo->prepare(
-    'UPDATE lumicine_salary
+    'UPDATE luong
      SET net_salary = 999
      WHERE id = :id
        AND status IN (\'draft\', \'reviewed\')'
@@ -803,7 +793,7 @@ try {
     );
 
     $unlockPermissionCount = (int) $pdo->query(
-        "SELECT COUNT(*) FROM lumicine_permissions WHERE code = 'salary.unlock'"
+        "SELECT COUNT(*) FROM quyen WHERE code = 'salary.unlock'"
     )->fetchColumn();
     $accountantPermissions = (new AuthorizationModel())->permissionCodes($users['accountant']);
     integrationAssert(

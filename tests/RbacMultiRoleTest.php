@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 $migration = file_get_contents(
     __DIR__ . '/../database/migrations/2026-12-09-enable-multiple-user-roles.sql'
@@ -78,7 +78,7 @@ $assertContains(
     'Proposal decisions are not protected by accounts.approve.'
 );
 $assertContains(
-    'Táº¡o hoáº·c sá»­a tÃ i khoáº£n pháº£i Ä‘Æ°á»£c gá»­i dÆ°á»›i dáº¡ng Ä‘á» xuáº¥t Ä‘á»ƒ GiÃ¡m Ä‘á»‘c phÃª duyá»‡t.',
+    'Thay đổi liên kết tài khoản phải được lập thành đề xuất và Giám đốc phê duyệt.',
     $api,
     'Direct account changes can bypass approval.'
 );

@@ -43,10 +43,10 @@ $requiredRolePermissions = [
 
 $permissionStatement = $pdo->prepare(
     'SELECT p.code
-     FROM lumicine_user_roles ur
-     JOIN lumicine_roles r ON r.id = ur.role_id
-     JOIN lumicine_ai_role_permissions rp ON rp.role_id = r.id
-     JOIN lumicine_ai_permissions p ON p.id = rp.permission_id
+     FROM vai_tro_theo_nguoi_dung ur
+     JOIN vai_tro r ON r.id = ur.role_id
+     JOIN quyen_ai_theo_vai_tro rp ON rp.role_id = r.id
+     JOIN quyen_ai p ON p.id = rp.permission_id
      WHERE r.code = :role_code'
 );
 
@@ -62,9 +62,9 @@ foreach ($requiredRolePermissions as $roleCode => $requiredPermissions) {
 
 $headCompanyPermissions = $pdo->prepare(
     'SELECT p.code
-     FROM lumicine_roles r
-     JOIN lumicine_ai_role_permissions rp ON rp.role_id = r.id
-     JOIN lumicine_ai_permissions p ON p.id = rp.permission_id
+     FROM vai_tro r
+     JOIN quyen_ai_theo_vai_tro rp ON rp.role_id = r.id
+     JOIN quyen_ai p ON p.id = rp.permission_id
      WHERE r.code = :role_code
        AND p.code LIKE \'ai.%.company.read\''
 );
@@ -78,7 +78,7 @@ $aiPermissions = new AiPermissionModel();
 
 $users = $pdo->query(
     'SELECT u.id, u.role, u.employee_id
-     FROM lumicine_users u
+     FROM nguoi_dung u
      WHERE u.is_active = 1
      ORDER BY u.id'
 )->fetchAll();

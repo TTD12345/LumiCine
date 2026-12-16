@@ -114,7 +114,7 @@ class LeaveRequestRoutingTestPdo extends PDO
 
     public function rowForQuery(string $query): array|false
     {
-        return str_contains($query, 'SELECT id, full_name FROM employees')
+        return str_contains($query, 'SELECT id, full_name FROM nhan_vien')
             ? ['id' => 42, 'full_name' => 'Test Employee']
             : false;
     }
@@ -182,7 +182,7 @@ $workforce->submitLeave(42, $start, $end, 'Family appointment', 'PHEP_NAM');
 
 $leaveInserts = array_values(array_filter(
     $pdo->executedStatements,
-    static fn (array $statement): bool => str_contains($statement['query'], 'INSERT INTO lumicine_leave_requests')
+    static fn (array $statement): bool => str_contains($statement['query'], 'INSERT INTO don_nghi_phep')
 ));
 if (
     count($leaveInserts) !== 1
@@ -193,7 +193,7 @@ if (
 
 $notificationInserts = array_values(array_filter(
     $pdo->executedStatements,
-    static fn (array $statement): bool => str_contains($statement['query'], 'INSERT INTO lumicine_notifications')
+    static fn (array $statement): bool => str_contains($statement['query'], 'INSERT INTO thong_bao')
 ));
 if (
     count($notificationInserts) !== 1
