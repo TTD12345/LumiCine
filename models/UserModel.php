@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 class UserModel extends BaseModel
 {
@@ -18,7 +18,7 @@ class UserModel extends BaseModel
     {
         $statement = $this->pdo->prepare(
             'SELECT is_active
-             FROM lumicine_users
+             FROM nguoi_dung
              WHERE id = :user_id
              LIMIT 1'
         );
@@ -35,13 +35,20 @@ class UserModel extends BaseModel
                     COALESCE(direct.employee_code, legacy.employee_code, u.employee_code) AS code,
                     COALESCE(direct.full_name, legacy.full_name, u.display_name) AS employee_name,
                     COALESCE(direct.position_title, legacy.position_title, \'\') AS position,
-                    u.role, COALESCE(r.name, u.role) AS role_name
-             FROM lumicine_users u
-             LEFT JOIN employees direct ON direct.id = u.employee_id
-             LEFT JOIN employees legacy
+                    u.role, COALESCE(r.name, u.role) AS role_name, u.is_active,
+                    EXISTS (
+                        SELECT 1
+                        FROM lumicine_account_proposals p
+                        WHERE p.target_user_id = u.id
+                          AND p.proposal_type = \'create\'
+                          AND p.status = \'approved\'
+                    ) AS pending_activation
+             FROM nguoi_dung u
+             LEFT JOIN nhan_vien direct ON direct.id = u.employee_id
+             LEFT JOIN nhan_vien legacy
                     ON direct.id IS NULL
                    AND BINARY legacy.employee_code = BINARY u.employee_code
-             LEFT JOIN lumicine_roles r ON r.code = u.role
+             LEFT JOIN vai_tro r ON r.code = u.role
              WHERE COALESCE(direct.id, legacy.id) IS NOT NULL
              ORDER BY employee_name, u.username'
         )->fetchAll();
@@ -52,8 +59,8 @@ class UserModel extends BaseModel
         $rolesByUser = [];
         $roles = $this->pdo->query(
             'SELECT ur.user_id, r.code, r.name
-             FROM lumicine_user_roles ur
-             JOIN lumicine_roles r ON r.id = ur.role_id
+             FROM vai_tro_theo_nguoi_dung ur
+             JOIN vai_tro r ON r.id = ur.role_id
              ORDER BY r.name'
         )->fetchAll();
         foreach ($roles as $role) {
@@ -83,7 +90,7 @@ class UserModel extends BaseModel
     {
         return $this->pdo->query(
             'SELECT code, name
-             FROM lumicine_roles
+             FROM vai_tro
              WHERE is_active = 1
                AND code IN (\'employee\', \'accountant\', \'hr\', \'chairman\',
                             \'deputy_chairman\', \'director\', \'deputy_director\',
@@ -96,12 +103,12 @@ class UserModel extends BaseModel
     {
         return $this->pdo->query(
             'SELECT e.id, e.employee_code AS code, e.full_name AS name
-             FROM employees e
+             FROM nhan_vien e
              WHERE e.status = 1
                AND (e.termination_date IS NULL OR e.termination_date > CURDATE())
                AND NOT EXISTS (
                    SELECT 1
-                   FROM lumicine_users u
+                   FROM nguoi_dung u
                    WHERE u.employee_id = e.id
                       OR BINARY u.employee_code = BINARY e.employee_code
                )
@@ -109,14 +116,19 @@ class UserModel extends BaseModel
         )->fetchAll();
     }
 
-    public function saveEmployeeAccount(array $data, int $currentUserId): int
-    {
+    public function saveEmployeeAccount(
+        array $data,
+        int $currentUserId,
+        bool $approvedProposal = false
+    ): int {
         $id = isset($data['id']) ? filter_var($data['id'], FILTER_VALIDATE_INT) : null;
         $username = $data['username'] ?? null;
-        $password = $data['password'] ?? '';
         $roleCodes = null;
         $scopeRole = null;
 
+        if (array_key_exists('password', $data)) {
+            throw new InvalidArgumentException('Máº­t kháº©u khÃ´ng Ä‘Æ°á»£c quáº£n lÃ½ trong thÃ´ng tin tÃ i khoáº£n.');
+        }
         if (array_key_exists('roles', $data)) {
             $roleCodes = $this->validateRoleSelection(
                 $data['roles'],
@@ -128,127 +140,183 @@ class UserModel extends BaseModel
         if (
             ($id !== null && (!$id || $id < 1))
             || !is_string($username)
-            || !is_string($password)
         ) {
-            throw new InvalidArgumentException('Thông tin tài khoản không hợp lệ.');
+            throw new InvalidArgumentException('ThÃ´ng tin tÃ i khoáº£n khÃ´ng há»£p lá»‡.');
         }
 
         $username = trim($username);
         if ($username === '' || lumicineUtf8Length($username) > 190) {
-            throw new InvalidArgumentException('Tên đăng nhập phải có từ 1 đến 190 ký tự.');
-        }
-        if ($password !== '' && (strlen($password) < 8 || strlen($password) > 72)) {
-            throw new InvalidArgumentException('Mật khẩu phải có từ 8 đến 72 byte.');
+            throw new InvalidArgumentException('TÃªn Ä‘Äƒng nháº­p pháº£i cÃ³ tá»« 1 Ä‘áº¿n 190 kÃ½ tá»±.');
         }
 
+        $ownsTransaction = !$this->pdo->inTransaction();
         try {
             if ($id !== null) {
+                if (!$approvedProposal) {
+                    throw new DomainException('Thay Ä‘á»•i tÃ i khoáº£n chá»‰ Ä‘Æ°á»£c Ã¡p dá»¥ng sau khi GiÃ¡m Ä‘á»‘c phÃª duyá»‡t Ä‘á» xuáº¥t.');
+                }
                 if ($id === $currentUserId) {
-                    throw new InvalidArgumentException('Không thể tự chỉnh sửa tài khoản đang đăng nhập.');
+                    throw new InvalidArgumentException('KhÃ´ng thá»ƒ tá»± chá»‰nh sá»­a tÃ i khoáº£n Ä‘ang Ä‘Äƒng nháº­p.');
+                }
+                $employeeId = filter_var($data['employeeId'] ?? null, FILTER_VALIDATE_INT);
+                if (!$employeeId || $employeeId < 1) {
+                    throw new InvalidArgumentException('Chá»n nhÃ¢n viÃªn há»£p lá»‡.');
                 }
                 $account = $this->pdo->prepare(
                     'SELECT u.id, u.role,
-                            COALESCE(direct.department_id, legacy.department_id) AS department_id
-                     FROM lumicine_users u
-                     LEFT JOIN employees direct ON direct.id = u.employee_id
-                     LEFT JOIN employees legacy
+                            COALESCE(direct.id, legacy.id) AS employee_id
+                     FROM nguoi_dung u
+                     LEFT JOIN nhan_vien direct ON direct.id = u.employee_id
+                     LEFT JOIN nhan_vien legacy
                             ON direct.id IS NULL
                            AND BINARY legacy.employee_code = BINARY u.employee_code
                      WHERE u.id = :id
                        AND COALESCE(direct.id, legacy.id) IS NOT NULL
                      FOR UPDATE'
                 );
-                $this->pdo->beginTransaction();
+                if ($ownsTransaction) {
+                    $this->pdo->beginTransaction();
+                }
                 $account->execute(['id' => $id]);
                 $accountRow = $account->fetch();
                 if ($accountRow === false) {
-                    throw new InvalidArgumentException('Không tìm thấy tài khoản nhân viên.');
+                    throw new InvalidArgumentException('KhÃ´ng tÃ¬m tháº¥y tÃ i khoáº£n nhÃ¢n viÃªn.');
+                }
+                $expectedEmployeeId = filter_var(
+                    $data['previousEmployeeId'] ?? null,
+                    FILTER_VALIDATE_INT
+                );
+                if (
+                    !$expectedEmployeeId
+                    || (int) $expectedEmployeeId !== (int) $accountRow['employee_id']
+                ) {
+                    throw new InvalidArgumentException('LiÃªn káº¿t nhÃ¢n viÃªn Ä‘Ã£ thay Ä‘á»•i sau khi láº­p Ä‘á» xuáº¥t. HÃ£y táº¡o Ä‘á» xuáº¥t má»›i.');
                 }
 
-                if ($password === '') {
-                    $statement = $this->pdo->prepare(
-                        'UPDATE lumicine_users SET username = :username WHERE id = :id'
-                    );
-                    $statement->execute(['username' => $username, 'id' => $id]);
-                } else {
-                    $statement = $this->pdo->prepare(
-                        'UPDATE lumicine_users
-                         SET username = :username,
-                             password_hash = :password_hash,
-                             must_change_password = 1
-                         WHERE id = :id'
-                    );
-                    $statement->execute([
-                        'username' => $username,
-                        'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-                        'id' => $id,
-                    ]);
+                $employeeStatement = $this->pdo->prepare(
+                    'SELECT e.id, e.employee_code, e.department_id
+                     FROM nhan_vien e
+                     WHERE e.id = :employee_id
+                       AND (
+                           (e.status = 1 AND (e.termination_date IS NULL OR e.termination_date > CURDATE()))
+                           OR e.id = :current_employee_id
+                       )
+                     LIMIT 1
+                     FOR UPDATE'
+                );
+                $employeeStatement->execute([
+                    'employee_id' => $employeeId,
+                    'current_employee_id' => $accountRow['employee_id'],
+                ]);
+                $employee = $employeeStatement->fetch();
+                if ($employee === false) {
+                    throw new InvalidArgumentException('KhÃ´ng tÃ¬m tháº¥y nhÃ¢n viÃªn Ä‘ang lÃ m viá»‡c.');
                 }
+
+                $accountCheck = $this->pdo->prepare(
+                    'SELECT id FROM nguoi_dung
+                     WHERE id <> :user_id
+                       AND (employee_id = :employee_id
+                            OR BINARY employee_code = BINARY :employee_code)
+                     LIMIT 1
+                     FOR UPDATE'
+                );
+                $accountCheck->execute([
+                    'user_id' => $id,
+                    'employee_id' => $employeeId,
+                    'employee_code' => $employee['employee_code'],
+                ]);
+                if ($accountCheck->fetchColumn() !== false) {
+                    throw new InvalidArgumentException('NhÃ¢n viÃªn nÃ y Ä‘Ã£ Ä‘Æ°á»£c liÃªn káº¿t vá»›i tÃ i khoáº£n khÃ¡c.');
+                }
+
+                $statement = $this->pdo->prepare(
+                    'UPDATE nguoi_dung
+                     SET username = :username, employee_code = :employee_code, employee_id = :employee_id
+                     WHERE id = :id'
+                );
+                $statement->execute([
+                    'username' => $username,
+                    'employee_code' => $employee['employee_code'],
+                    'employee_id' => $employeeId,
+                    'id' => $id,
+                ]);
                 if ($roleCodes !== null) {
                     $this->replaceEmployeeAccountRoles(
                         (int) $id,
                         $roleCodes,
                         (string) $scopeRole,
-                        $accountRow['department_id'] === null
+                        $employee['department_id'] === null
                             ? null
-                            : (int) $accountRow['department_id'],
+                            : (int) $employee['department_id'],
                         $currentUserId,
                         (string) $accountRow['role']
                     );
                 }
 
-                $this->pdo->commit();
+                if ($ownsTransaction) {
+                    $this->pdo->commit();
+                }
                 return (int) $id;
             }
 
+            if (!$approvedProposal) {
+                throw new DomainException('TÃ i khoáº£n má»›i chá»‰ Ä‘Æ°á»£c táº¡o sau khi GiÃ¡m Ä‘á»‘c phÃª duyá»‡t Ä‘á» xuáº¥t.');
+            }
             $employeeId = filter_var($data['employeeId'] ?? null, FILTER_VALIDATE_INT);
-            if (!$employeeId || $employeeId < 1 || $password === '') {
-                throw new InvalidArgumentException('Chọn nhân viên và nhập mật khẩu có ít nhất 8 ký tự.');
+            if (!$employeeId || $employeeId < 1) {
+                throw new InvalidArgumentException('Chá»n nhÃ¢n viÃªn há»£p lá»‡.');
             }
 
+            if ($ownsTransaction) {
+                $this->pdo->beginTransaction();
+            }
             $employeeStatement = $this->pdo->prepare(
                 'SELECT e.id, e.employee_code, e.full_name, e.department_id
-                 FROM employees e
+                 FROM nhan_vien e
                  WHERE e.id = :id
                    AND e.status = 1
                    AND (e.termination_date IS NULL OR e.termination_date > CURDATE())
-                 LIMIT 1'
+                 LIMIT 1
+                 FOR UPDATE'
             );
             $employeeStatement->execute(['id' => $employeeId]);
             $employee = $employeeStatement->fetch();
             if ($employee === false) {
-                throw new InvalidArgumentException('Không tìm thấy nhân viên đang làm việc.');
+                throw new InvalidArgumentException('KhÃ´ng tÃ¬m tháº¥y nhÃ¢n viÃªn Ä‘ang lÃ m viá»‡c.');
             }
 
             $accountCheck = $this->pdo->prepare(
-                'SELECT id FROM lumicine_users
+                'SELECT id FROM nguoi_dung
                  WHERE employee_id = :employee_id
                     OR BINARY employee_code = BINARY :employee_code
-                 LIMIT 1'
+             LIMIT 1
+             FOR UPDATE'
             );
             $accountCheck->execute([
                 'employee_id' => $employeeId,
                 'employee_code' => $employee['employee_code'],
             ]);
             if ($accountCheck->fetchColumn() !== false) {
-                throw new InvalidArgumentException('Nhân viên này đã có tài khoản đăng nhập.');
+                throw new InvalidArgumentException('NhÃ¢n viÃªn nÃ y Ä‘Ã£ cÃ³ tÃ i khoáº£n Ä‘Äƒng nháº­p.');
             }
 
             $roleCodes = $roleCodes ?? ['employee'];
             $scopeRole = $scopeRole ?? 'employee';
-            $this->pdo->beginTransaction();
             $statement = $this->pdo->prepare(
-                'INSERT INTO lumicine_users
-                    (username, display_name, employee_code, employee_id, password_hash, role, must_change_password)
+                'INSERT INTO nguoi_dung
+                    (username, display_name, employee_code, employee_id, password_hash, role,
+                     must_change_password, is_active)
                  VALUES
-                    (:username, :display_name, :employee_code, :employee_id, :password_hash, \'employee\', 1)'
+                    (:username, :display_name, :employee_code, :employee_id, :password_hash,
+                     \'employee\', 0, 0)'
             );
             $statement->execute([
                 'username' => $username,
                 'display_name' => $employee['full_name'],
                 'employee_code' => $employee['employee_code'],
                 'employee_id' => $employeeId,
-                'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                'password_hash' => password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT),
             ]);
 
             $newId = (int) $this->pdo->lastInsertId();
@@ -260,19 +328,21 @@ class UserModel extends BaseModel
                 $currentUserId,
                 'employee'
             );
-            $this->pdo->commit();
+            if ($ownsTransaction) {
+                $this->pdo->commit();
+            }
 
             return $newId;
         } catch (PDOException $exception) {
-            if ($this->pdo->inTransaction()) {
+            if ($ownsTransaction && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
             if ($exception->getCode() === '23000') {
-                throw new InvalidArgumentException('Tên đăng nhập đã tồn tại hoặc nhân viên đã được cấp tài khoản.');
+                throw new InvalidArgumentException('TÃªn Ä‘Äƒng nháº­p Ä‘Ã£ tá»“n táº¡i hoáº·c nhÃ¢n viÃªn Ä‘Ã£ Ä‘Æ°á»£c cáº¥p tÃ i khoáº£n.');
             }
             throw $exception;
         } catch (Throwable $exception) {
-            if ($this->pdo->inTransaction()) {
+            if ($ownsTransaction && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
             throw $exception;
@@ -282,22 +352,22 @@ class UserModel extends BaseModel
     public function deleteEmployeeAccount(int $id, int $currentUserId): void
     {
         if ($id < 1 || $id === $currentUserId) {
-            throw new InvalidArgumentException('Tài khoản cần xóa không hợp lệ.');
+            throw new InvalidArgumentException('TÃ i khoáº£n cáº§n xÃ³a khÃ´ng há»£p lá»‡.');
         }
 
         $statement = $this->pdo->prepare(
-            'DELETE FROM lumicine_users WHERE id = :id AND role = \'employee\''
+            'DELETE FROM nguoi_dung WHERE id = :id AND role = \'employee\''
         );
         $statement->execute(['id' => $id]);
         if ($statement->rowCount() === 0) {
-            throw new InvalidArgumentException('Không tìm thấy tài khoản nhân viên.');
+            throw new InvalidArgumentException('KhÃ´ng tÃ¬m tháº¥y tÃ i khoáº£n nhÃ¢n viÃªn.');
         }
     }
 
     public function setEmployeeAccountRole(int $accountId, string $role, int $currentUserId): void
     {
         $account = $this->pdo->prepare(
-            'SELECT role FROM lumicine_users WHERE id = :id LIMIT 1'
+            'SELECT role FROM nguoi_dung WHERE id = :id LIMIT 1'
         );
         $account->execute(['id' => $accountId]);
         $previousScopeRole = $account->fetchColumn();
@@ -325,16 +395,19 @@ class UserModel extends BaseModel
     ): void {
         $roleCodes = $this->validateRoleSelection($roles, $scopeRole);
         if ($accountId < 1 || $accountId === $currentUserId) {
-            throw new InvalidArgumentException('Vai trò tài khoản không hợp lệ.');
+            throw new InvalidArgumentException('Vai trÃ² tÃ i khoáº£n khÃ´ng há»£p lá»‡.');
         }
-        $this->pdo->beginTransaction();
+        $ownsTransaction = !$this->pdo->inTransaction();
+        if ($ownsTransaction) {
+            $this->pdo->beginTransaction();
+        }
         try {
             $account = $this->pdo->prepare(
                 'SELECT u.role,
                         COALESCE(direct.department_id, legacy.department_id) AS department_id
-                 FROM lumicine_users u
-                 LEFT JOIN employees direct ON direct.id = u.employee_id
-                 LEFT JOIN employees legacy
+                 FROM nguoi_dung u
+                 LEFT JOIN nhan_vien direct ON direct.id = u.employee_id
+                 LEFT JOIN nhan_vien legacy
                     ON direct.id IS NULL
                    AND BINARY legacy.employee_code = BINARY u.employee_code
                  WHERE u.id = :id
@@ -344,7 +417,7 @@ class UserModel extends BaseModel
             $account->execute(['id' => $accountId]);
             $accountRow = $account->fetch();
             if ($accountRow === false) {
-                throw new InvalidArgumentException('Không tìm thấy tài khoản đã liên kết với nhân viên.');
+                throw new InvalidArgumentException('KhÃ´ng tÃ¬m tháº¥y tÃ i khoáº£n Ä‘Ã£ liÃªn káº¿t vá»›i nhÃ¢n viÃªn.');
             }
             $this->replaceEmployeeAccountRoles(
                 $accountId,
@@ -354,6 +427,76 @@ class UserModel extends BaseModel
                 $currentUserId,
                 (string) $accountRow['role']
             );
+
+            if ($ownsTransaction) {
+                $this->pdo->commit();
+            }
+        } catch (Throwable $exception) {
+            if ($ownsTransaction && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    public function validateEmployeeAccountRoles($roles, $scopeRole): array
+    {
+        return $this->validateRoleSelection($roles, $scopeRole);
+    }
+
+    public function activateEmployeeAccount(string $token, string $password, string $confirmation): void
+    {
+        if (!preg_match('/\A[a-f0-9]{64}\z/', $token)) {
+            throw new InvalidArgumentException('LiÃªn káº¿t kÃ­ch hoáº¡t khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ háº¿t háº¡n.');
+        }
+        if (strlen($password) < 8 || strlen($password) > 72) {
+            throw new InvalidArgumentException('Máº­t kháº©u má»›i pháº£i cÃ³ tá»« 8 Ä‘áº¿n 72 byte.');
+        }
+        if (!hash_equals($password, $confirmation)) {
+            throw new InvalidArgumentException('Máº­t kháº©u xÃ¡c nháº­n khÃ´ng khá»›p.');
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $statement = $this->pdo->prepare(
+                'SELECT t.id, t.user_id
+                 FROM lumicine_account_activation_tokens t
+                 JOIN nguoi_dung u ON u.id = t.user_id
+                 WHERE t.token_hash = :token_hash
+                   AND t.used_at IS NULL
+                   AND t.expires_at > NOW()
+                   AND u.is_active = 0
+                 LIMIT 1
+                 FOR UPDATE'
+            );
+            $statement->execute(['token_hash' => hash('sha256', $token)]);
+            $activation = $statement->fetch();
+            if ($activation === false) {
+                throw new InvalidArgumentException('LiÃªn káº¿t kÃ­ch hoáº¡t khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ háº¿t háº¡n.');
+            }
+
+            $updateUser = $this->pdo->prepare(
+                'UPDATE nguoi_dung
+                 SET password_hash = :password_hash, must_change_password = 0, is_active = 1
+                 WHERE id = :user_id AND is_active = 0'
+            );
+            $updateUser->execute([
+                'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                'user_id' => (int) $activation['user_id'],
+            ]);
+            if ($updateUser->rowCount() !== 1) {
+                throw new InvalidArgumentException('LiÃªn káº¿t kÃ­ch hoáº¡t khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ háº¿t háº¡n.');
+            }
+
+            $consumeToken = $this->pdo->prepare(
+                'UPDATE lumicine_account_activation_tokens
+                 SET used_at = NOW()
+                 WHERE id = :token_id AND used_at IS NULL'
+            );
+            $consumeToken->execute(['token_id' => (int) $activation['id']]);
+            if ($consumeToken->rowCount() !== 1) {
+                throw new InvalidArgumentException('LiÃªn káº¿t kÃ­ch hoáº¡t khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ háº¿t háº¡n.');
+            }
 
             $this->pdo->commit();
         } catch (Throwable $exception) {
@@ -368,8 +511,8 @@ class UserModel extends BaseModel
     {
         $statement = $this->pdo->prepare(
             'SELECT r.code, r.name
-             FROM lumicine_user_roles ur
-             JOIN lumicine_roles r ON r.id = ur.role_id
+             FROM vai_tro_theo_nguoi_dung ur
+             JOIN vai_tro r ON r.id = ur.role_id
              WHERE ur.user_id = :user_id
              ORDER BY r.name'
         );
@@ -381,7 +524,7 @@ class UserModel extends BaseModel
     private function validateRoleSelection($roles, $scopeRole): array
     {
         if (!is_array($roles) || $roles === [] || !is_string($scopeRole)) {
-            throw new InvalidArgumentException('Hãy chọn ít nhất một vai trò và vai trò chính xác định phạm vi.');
+            throw new InvalidArgumentException('HÃ£y chá»n Ã­t nháº¥t má»™t vai trÃ² vÃ  vai trÃ² chÃ­nh xÃ¡c Ä‘á»‹nh pháº¡m vi.');
         }
 
         $roleCodes = [];
@@ -391,12 +534,12 @@ class UserModel extends BaseModel
                 || !in_array($role, self::EMPLOYEE_ACCOUNT_ROLE_CODES, true)
                 || in_array($role, $roleCodes, true)
             ) {
-                throw new InvalidArgumentException('Danh sách vai trò tài khoản không hợp lệ.');
+                throw new InvalidArgumentException('Danh sÃ¡ch vai trÃ² tÃ i khoáº£n khÃ´ng há»£p lá»‡.');
             }
             $roleCodes[] = $role;
         }
         if (!in_array($scopeRole, $roleCodes, true)) {
-            throw new InvalidArgumentException('Vai trò chính phải nằm trong danh sách vai trò đã chọn.');
+            throw new InvalidArgumentException('Vai trÃ² chÃ­nh pháº£i náº±m trong danh sÃ¡ch vai trÃ² Ä‘Ã£ chá»n.');
         }
 
         return $roleCodes;
@@ -414,12 +557,12 @@ class UserModel extends BaseModel
             $departmentId === null
             && array_intersect($roleCodes, ['department_head', 'department_deputy']) !== []
         ) {
-            throw new InvalidArgumentException('Hãy phân nhân viên vào phòng ban trước khi cấp vai trò quản lý phòng ban.');
+            throw new InvalidArgumentException('HÃ£y phÃ¢n nhÃ¢n viÃªn vÃ o phÃ²ng ban trÆ°á»›c khi cáº¥p vai trÃ² quáº£n lÃ½ phÃ²ng ban.');
         }
 
         $roleIds = [];
         $roleStatement = $this->pdo->prepare(
-            'SELECT id FROM lumicine_roles
+            'SELECT id FROM vai_tro
              WHERE code = :role AND is_active = 1
              LIMIT 1'
         );
@@ -427,15 +570,15 @@ class UserModel extends BaseModel
             $roleStatement->execute(['role' => $roleCode]);
             $roleId = $roleStatement->fetchColumn();
             if ($roleId === false) {
-                throw new InvalidArgumentException('Vai trò không tồn tại hoặc đã bị vô hiệu hóa.');
+                throw new InvalidArgumentException('Vai trÃ² khÃ´ng tá»“n táº¡i hoáº·c Ä‘Ã£ bá»‹ vÃ´ hiá»‡u hÃ³a.');
             }
             $roleIds[] = (int) $roleId;
         }
 
         $oldRolesQuery = $this->pdo->prepare(
             'SELECT r.code
-             FROM lumicine_user_roles ur
-             JOIN lumicine_roles r ON r.id = ur.role_id
+             FROM vai_tro_theo_nguoi_dung ur
+             JOIN vai_tro r ON r.id = ur.role_id
              WHERE ur.user_id = :user_id
              ORDER BY r.code'
         );
@@ -443,17 +586,17 @@ class UserModel extends BaseModel
         $oldRoles = array_column($oldRolesQuery->fetchAll(), 'code');
 
         $updateScopeRole = $this->pdo->prepare(
-            'UPDATE lumicine_users SET role = :role WHERE id = :id'
+            'UPDATE nguoi_dung SET role = :role WHERE id = :id'
         );
         $updateScopeRole->execute(['role' => $scopeRole, 'id' => $accountId]);
 
         $deleteRoles = $this->pdo->prepare(
-            'DELETE FROM lumicine_user_roles WHERE user_id = :user_id'
+            'DELETE FROM vai_tro_theo_nguoi_dung WHERE user_id = :user_id'
         );
         $deleteRoles->execute(['user_id' => $accountId]);
 
         $insertRole = $this->pdo->prepare(
-            'INSERT INTO lumicine_user_roles (user_id, role_id)
+            'INSERT INTO vai_tro_theo_nguoi_dung (user_id, role_id)
              VALUES (:user_id, :role_id)'
         );
         foreach ($roleIds as $roleId) {
@@ -465,7 +608,7 @@ class UserModel extends BaseModel
         sort($newRoles);
         if ($oldRoles !== $newRoles || $previousScopeRole !== $scopeRole) {
             $activity = $this->pdo->prepare(
-                'INSERT INTO lumicine_activity_logs
+                'INSERT INTO nhat_ky_hoat_dong
                     (user_id, action, entity_type, entity_id, old_values, new_values, ip_address)
                  VALUES
                     (:user_id, \'employee_account.roles_changed\', \'user\', :entity_id,
@@ -494,25 +637,25 @@ class UserModel extends BaseModel
         string $confirmation
     ): void {
         if ($userId < 1) {
-            throw new InvalidArgumentException('Tài khoản không hợp lệ.');
+            throw new InvalidArgumentException('TÃ i khoáº£n khÃ´ng há»£p lá»‡.');
         }
         if (strlen($newPassword) < 8 || strlen($newPassword) > 72) {
-            throw new InvalidArgumentException('Mật khẩu mới phải có từ 8 đến 72 byte.');
+            throw new InvalidArgumentException('Máº­t kháº©u má»›i pháº£i cÃ³ tá»« 8 Ä‘áº¿n 72 byte.');
         }
         if (!hash_equals($newPassword, $confirmation)) {
-            throw new InvalidArgumentException('Mật khẩu xác nhận không khớp.');
+            throw new InvalidArgumentException('Máº­t kháº©u xÃ¡c nháº­n khÃ´ng khá»›p.');
         }
 
         $account = $this->pdo->prepare(
             'SELECT password_hash, must_change_password
-             FROM lumicine_users
+             FROM nguoi_dung
              WHERE id = :id AND is_active = 1
              LIMIT 1'
         );
         $account->execute(['id' => $userId]);
         $accountRow = $account->fetch();
         if ($accountRow === false) {
-            throw new InvalidArgumentException('Không tìm thấy tài khoản nhân viên.');
+            throw new InvalidArgumentException('KhÃ´ng tÃ¬m tháº¥y tÃ i khoáº£n nhÃ¢n viÃªn.');
         }
         $passwordHash = $accountRow['password_hash'] ?? null;
         $mustChangePassword = (int) ($accountRow['must_change_password'] ?? 0) === 1;
@@ -521,14 +664,14 @@ class UserModel extends BaseModel
             || (!$mustChangePassword
                 && (!is_string($currentPassword) || !password_verify($currentPassword, $passwordHash)))
         ) {
-            throw new InvalidArgumentException('Mật khẩu hiện tại không đúng.');
+            throw new InvalidArgumentException('Máº­t kháº©u hiá»‡n táº¡i khÃ´ng Ä‘Ãºng.');
         }
         if (password_verify($newPassword, $passwordHash)) {
-            throw new InvalidArgumentException('Mật khẩu mới phải khác mật khẩu hiện tại.');
+            throw new InvalidArgumentException('Máº­t kháº©u má»›i pháº£i khÃ¡c máº­t kháº©u hiá»‡n táº¡i.');
         }
 
         $statement = $this->pdo->prepare(
-            'UPDATE lumicine_users
+            'UPDATE nguoi_dung
              SET password_hash = :password_hash, must_change_password = 0
              WHERE id = :id
                AND is_active = 1
@@ -542,31 +685,31 @@ class UserModel extends BaseModel
             'current_hash' => $passwordHash,
         ]);
         if ($statement->rowCount() !== 1) {
-            throw new InvalidArgumentException('Tài khoản đã thay đổi. Hãy đăng nhập lại rồi thử lại.');
+            throw new InvalidArgumentException('TÃ i khoáº£n Ä‘Ã£ thay Ä‘á»•i. HÃ£y Ä‘Äƒng nháº­p láº¡i rá»“i thá»­ láº¡i.');
         }
     }
 
     public function dismissEmployeePasswordPrompt(int $userId, bool $dontShowAgain): void
     {
         if ($userId < 1) {
-            throw new InvalidArgumentException('Tài khoản không hợp lệ.');
+            throw new InvalidArgumentException('TÃ i khoáº£n khÃ´ng há»£p lá»‡.');
         }
 
         $account = $this->pdo->prepare(
             'SELECT must_change_password
-             FROM lumicine_users
+             FROM nguoi_dung
              WHERE id = :id AND is_active = 1
              LIMIT 1'
         );
         $account->execute(['id' => $userId]);
         $mustChangePassword = $account->fetchColumn();
         if ($mustChangePassword === false) {
-            throw new InvalidArgumentException('Không tìm thấy tài khoản nhân viên đang hoạt động.');
+            throw new InvalidArgumentException('KhÃ´ng tÃ¬m tháº¥y tÃ i khoáº£n nhÃ¢n viÃªn Ä‘ang hoáº¡t Ä‘á»™ng.');
         }
 
         if ($dontShowAgain && (int) $mustChangePassword === 1) {
             $statement = $this->pdo->prepare(
-                'UPDATE lumicine_users
+                'UPDATE nguoi_dung
                  SET must_change_password = 0
                  WHERE id = :id
                    AND is_active = 1
@@ -574,7 +717,7 @@ class UserModel extends BaseModel
             );
             $statement->execute(['id' => $userId]);
             if ($statement->rowCount() !== 1) {
-                throw new InvalidArgumentException('Trạng thái tài khoản đã thay đổi. Hãy tải lại trang rồi thử lại.');
+                throw new InvalidArgumentException('Tráº¡ng thÃ¡i tÃ i khoáº£n Ä‘Ã£ thay Ä‘á»•i. HÃ£y táº£i láº¡i trang rá»“i thá»­ láº¡i.');
             }
         }
     }
@@ -584,7 +727,7 @@ class UserModel extends BaseModel
         $column = $this->pdo->prepare(
             'SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
              WHERE TABLE_SCHEMA = DATABASE()
-               AND TABLE_NAME = \'lumicine_users\'
+               AND TABLE_NAME = \'nguoi_dung\'
                AND COLUMN_NAME = \'employee_id\''
         );
         $column->execute();
@@ -594,7 +737,7 @@ class UserModel extends BaseModel
         $statement = $this->pdo->prepare(
             'SELECT id, username, display_name, employee_code, ' . $employeeIdColumn
             . ', password_hash, role, is_active, must_change_password
-               FROM lumicine_users
+               FROM nguoi_dung
                WHERE username = :username
                LIMIT 1'
         );

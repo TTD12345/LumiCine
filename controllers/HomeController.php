@@ -17,7 +17,7 @@ class HomeController
     private const MANAGEMENT_LANDING_PERMISSIONS = [
         'overview' => ['dashboard.view'],
         'employees' => ['employees.view'],
-        'accounts' => ['accounts.view', 'accounts.manage'],
+        'accounts' => ['accounts.view', 'accounts.manage', 'accounts.propose', 'accounts.approve'],
         'schedule' => ['shifts.view', 'shift.assign', 'schedule.rules.manage'],
         'attendance' => ['attendance.view', 'attendance.manage'],
         'overtime' => [
@@ -384,7 +384,17 @@ class HomeController
         $recruitmentDepartments = $section === 'recruitment'
             ? $workforce->listDepartments($scopeDepartmentIds)
             : [];
-        $canManageAccountRoles = in_array('permissions.manage', $permissionCodes, true);
+        $accountProposalModel = $section === 'accounts' && $scope['company']
+            ? new AccountProposalModel()
+            : null;
+        $isAccountDirector = $accountProposalModel !== null
+            && $accountProposalModel->isDirector((int) $currentUser['id']);
+        $isAccountHr = $accountProposalModel !== null
+            && $accountProposalModel->isHr((int) $currentUser['id']);
+        $canReviewAccountChanges = $isAccountDirector
+            && in_array('accounts.approve', $permissionCodes, true);
+        $canProposeAccountChanges = $isAccountHr
+            && in_array('accounts.propose', $permissionCodes, true);
         $accountModel = $section === 'accounts' && $scope['company']
             ? new UserModel()
             : null;
@@ -394,9 +404,20 @@ class HomeController
         $accountEmployees = $accountModel === null
             ? []
             : $accountModel->listEmployeesWithoutAccounts();
-        $accountRoleOptions = $accountModel === null || !$canManageAccountRoles
+        $accountRoleOptions = $accountModel === null
             ? []
             : $accountModel->listEmployeeAccountRoles();
+        $accountProposals = $accountProposalModel === null
+            ? []
+            : $accountProposalModel->listForUser((int) $currentUser['id'], $canReviewAccountChanges);
+        if (
+            $section === 'accounts'
+            && !$canReviewAccountChanges
+            && !$canProposeAccountChanges
+        ) {
+            $this->showForbidden();
+            return;
+        }
         $scheduleDate = date('Y-m-d');
         $requestedScheduleMode = $_GET['mode'] ?? 'manage';
         $scheduleMode = is_string($requestedScheduleMode) && $requestedScheduleMode === 'auto'
@@ -528,6 +549,45 @@ class HomeController
 
         $csrfToken = $this->csrfToken();
         require_once PATH_VIEW . 'force_password_change.php';
+    }
+
+    public function activateAccount(): void
+    {
+        header('Cache-Control: no-store, private');
+        header('Referrer-Policy: no-referrer');
+        $activationError = '';
+        $activationComplete = false;
+        $activationToken = '';
+        $csrfToken = $this->csrfToken();
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+            if (!$this->validCsrfToken()) {
+                http_response_code(400);
+                $activationError = 'Phiên biểu mẫu không hợp lệ. Hãy tải lại trang và thử lại.';
+            } else {
+                $token = $_POST['token'] ?? null;
+                $password = $_POST['password'] ?? null;
+                $confirmation = $_POST['confirmation'] ?? null;
+                if (!is_string($token) || !is_string($password) || !is_string($confirmation)) {
+                    $activationError = 'Thông tin kích hoạt không hợp lệ.';
+                } else {
+                    $activationToken = $token;
+                    try {
+                        (new UserModel())->activateEmployeeAccount($token, $password, $confirmation);
+                        $activationComplete = true;
+                    } catch (InvalidArgumentException $exception) {
+                        $activationError = $exception->getMessage();
+                    } catch (Throwable $exception) {
+                        error_log('LumiCine account activation failed.');
+                        $activationError = 'Không thể kích hoạt tài khoản. Hãy thử lại hoặc yêu cầu Giám đốc cấp liên kết mới.';
+                    }
+                }
+            }
+        } elseif (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+            header('Allow: GET, POST');
+            http_response_code(405);
+        }
+
+        require_once PATH_VIEW . 'activate_account.php';
     }
 
     public function logout()

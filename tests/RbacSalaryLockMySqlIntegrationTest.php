@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 $integrationMainDatabase = (string) (
     getenv('LUMICINE_DB_NAME') ?: 'data_employments'
@@ -307,7 +307,7 @@ function integrationReadApiClient(array $client): array
 function integrationInsertSalary(PDO $pdo, int $employeeId, string $month): int
 {
     $statement = $pdo->prepare(
-        'INSERT INTO lumicine_salary
+        'INSERT INTO luong
             (employee_id, period_start, period_end, base_salary, gross_salary, net_salary, status)
          VALUES
             (:employee_id, :period_start, :period_end, 1000, 1000, 1000, \'draft\')'
@@ -333,7 +333,7 @@ if (PHP_SAPI === 'cli-server') {
     }
     $statement = $pdo->prepare(
         'SELECT id, role, employee_code, is_active
-         FROM lumicine_users
+         FROM nguoi_dung
          WHERE id = :id
          LIMIT 1'
     );
@@ -449,6 +449,7 @@ $schemaFiles = [
     __DIR__ . '/../database/migrations/2026-12-01-enforce-rbac.sql',
     __DIR__ . '/../database/migrations/2026-12-06-refactor-hr-attendance-workflows.sql',
     __DIR__ . '/../database/migrations/2026-12-09-enable-multiple-user-roles.sql',
+    __DIR__ . '/../database/migrations/2026-12-15-rename-tables-vietnamese.sql',
 ];
 foreach ($schemaFiles as $schemaFile) {
     $sql = file_get_contents($schemaFile);
@@ -460,6 +461,7 @@ foreach ($schemaFiles as $schemaFile) {
 }
 
 $pdo->exec(
+    "INSERT INTO phong_ban (id, department_name) VALUES
     'CREATE TABLE IF NOT EXISTS attendance_records (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         employee_id INT NOT NULL,
@@ -506,7 +508,7 @@ if ((int) $terminationDateColumn->fetchColumn() === 0) {
     $pdo->exec('ALTER TABLE employees ADD COLUMN termination_date DATE NULL');
 }
 $employeeInsert = $pdo->prepare(
-    'INSERT INTO employees (id, employee_code, full_name, department_id, status)
+    'INSERT INTO nhan_vien (id, employee_code, full_name, department_id, status)
      VALUES (:id, :code, :name, :department_id, 1)'
 );
 foreach ([
@@ -524,7 +526,7 @@ foreach ([
 }
 
 $userInsert = $pdo->prepare(
-    'INSERT INTO lumicine_users
+    'INSERT INTO nguoi_dung
         (username, display_name, employee_code, password_hash, role, is_active)
      VALUES (:username, :display_name, :employee_code, \'integration-test-hash\', :role, 1)'
 );
@@ -551,20 +553,20 @@ if (!is_string($multiRoleMigration)) {
     throw new RuntimeException('Cannot read the multi-role integration migration.');
 }
 $pdo->exec(
-    'ALTER TABLE lumicine_user_roles
+    'ALTER TABLE vai_tro_theo_nguoi_dung
      ADD UNIQUE KEY uq_integration_user_roles_user_id (user_id)'
 );
 $existingSecondaryRole = $pdo->prepare(
-    'INSERT INTO lumicine_user_roles (user_id, role_id)
-     SELECT :user_id, id FROM lumicine_roles WHERE code = \'accountant\''
+    'INSERT INTO vai_tro_theo_nguoi_dung (user_id, role_id)
+     SELECT :user_id, id FROM vai_tro WHERE code = \'accountant\''
 );
 $existingSecondaryRole->execute(['user_id' => $users['head']]);
 $pdo->exec($multiRoleMigration);
 $backfilledPrimaryRoles = (int) $pdo->query(
     'SELECT COUNT(*)
-     FROM lumicine_users u
-     JOIN lumicine_roles r ON r.code = u.role
-     JOIN lumicine_user_roles ur ON ur.user_id = u.id AND ur.role_id = r.id'
+     FROM nguoi_dung u
+     JOIN vai_tro r ON r.code = u.role
+     JOIN vai_tro_theo_nguoi_dung ur ON ur.user_id = u.id AND ur.role_id = r.id'
 )->fetchColumn();
 integrationAssert(
     $backfilledPrimaryRoles === count($users),
@@ -572,8 +574,8 @@ integrationAssert(
 );
 $preservedSecondaryRole = $pdo->prepare(
     'SELECT COUNT(*)
-     FROM lumicine_user_roles ur
-     JOIN lumicine_roles r ON r.id = ur.role_id
+     FROM vai_tro_theo_nguoi_dung ur
+     JOIN vai_tro r ON r.id = ur.role_id
      WHERE ur.user_id = :user_id AND r.code = \'accountant\''
 );
 $preservedSecondaryRole->execute(['user_id' => $users['head']]);
@@ -587,7 +589,7 @@ $uniqueUserRolePairCount = (int) $pdo->query(
          SELECT INDEX_NAME
          FROM INFORMATION_SCHEMA.STATISTICS
          WHERE TABLE_SCHEMA = DATABASE()
-           AND TABLE_NAME = \'lumicine_user_roles\'
+           AND TABLE_NAME = \'vai_tro_theo_nguoi_dung\'
            AND NON_UNIQUE = 0
          GROUP BY INDEX_NAME
          HAVING COUNT(*) = 2
@@ -601,7 +603,7 @@ $standaloneUserUniqueCount = (int) $pdo->query(
          SELECT INDEX_NAME
          FROM INFORMATION_SCHEMA.STATISTICS
          WHERE TABLE_SCHEMA = DATABASE()
-           AND TABLE_NAME = \'lumicine_user_roles\'
+           AND TABLE_NAME = \'vai_tro_theo_nguoi_dung\'
            AND NON_UNIQUE = 0
            AND INDEX_NAME <> \'PRIMARY\'
          GROUP BY INDEX_NAME
@@ -615,15 +617,15 @@ integrationAssert(
 );
 
 $multiRoleUserInsert = $pdo->prepare(
-    'INSERT INTO lumicine_users
+    'INSERT INTO nguoi_dung
         (username, display_name, password_hash, role, is_active)
      VALUES (\'multi-role-scope-test\', \'Multi-role Scope Test\', \'integration-test-hash\', \'employee\', 1)'
 );
 $multiRoleUserInsert->execute();
 $multiRoleUserId = (int) $pdo->lastInsertId();
 $assignRole = $pdo->prepare(
-    'INSERT INTO lumicine_user_roles (user_id, role_id)
-     SELECT :user_id, id FROM lumicine_roles WHERE code = :role'
+    'INSERT INTO vai_tro_theo_nguoi_dung (user_id, role_id)
+     SELECT :user_id, id FROM vai_tro WHERE code = :role'
 );
 foreach (['employee', 'accountant'] as $roleCode) {
     $assignRole->execute(['user_id' => $multiRoleUserId, 'role' => $roleCode]);
@@ -652,9 +654,9 @@ integrationAssert(
 );
 
 $grant = $pdo->prepare(
-    'INSERT INTO lumicine_user_permissions (user_id, permission_id, effect)
+    'INSERT INTO quyen_theo_nguoi_dung (user_id, permission_id, effect)
      SELECT :user_id, id, \'grant\'
-     FROM lumicine_permissions
+     FROM quyen
      WHERE code = \'salary.lock\''
 );
 $grant->execute(['user_id' => $users['self']]);
@@ -676,7 +678,7 @@ try {
     ]);
     integrationAssert(
         $selfResponse['status'] === 403
-            && strpos($selfResponse['body'], 'không thể duyệt hoặc khóa phiếu lương của chính mình') !== false,
+            && strpos($selfResponse['body'], 'khÃ´ng thá»ƒ duyá»‡t hoáº·c khÃ³a phiáº¿u lÆ°Æ¡ng cá»§a chÃ­nh mÃ¬nh') !== false,
         'Self-lock request returns 403 through the real API and AuthorizationModel'
     );
 
@@ -747,7 +749,7 @@ try {
 
 $salaryState = $pdo->prepare(
     'SELECT employee_id, status, approved_by
-     FROM lumicine_salary
+     FROM luong
      WHERE id = :id'
 );
 $salaryState->execute(['id' => $salaryIds['self']]);
@@ -836,7 +838,7 @@ integrationAssert(
 
 $pdo->beginTransaction();
 $lockRow = $pdo->prepare(
-    'SELECT id FROM lumicine_salary WHERE id = :id FOR UPDATE'
+    'SELECT id FROM luong WHERE id = :id FOR UPDATE'
 );
 $lockRow->execute(['id' => $salaryIds['concurrent']]);
 $lockRow->fetch();

@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 class AuthorizationModel extends BaseModel
 {
@@ -19,42 +19,42 @@ class AuthorizationModel extends BaseModel
             'SELECT
                 EXISTS (
                     SELECT 1
-                    FROM lumicine_user_permissions up
-                    JOIN lumicine_permissions p ON p.id = up.permission_id
+                    FROM quyen_theo_nguoi_dung up
+                    JOIN quyen p ON p.id = up.permission_id
                     WHERE up.user_id = :deny_user_id
                       AND p.code = :deny_code
                       AND up.effect = \'deny\'
                 ) AS explicitly_denied,
                 EXISTS (
                     SELECT 1
-                    FROM lumicine_user_permissions up
-                    JOIN lumicine_permissions p ON p.id = up.permission_id
+                    FROM quyen_theo_nguoi_dung up
+                    JOIN quyen p ON p.id = up.permission_id
                     WHERE up.user_id = :grant_user_id
                       AND p.code = :grant_code
                       AND up.effect = \'grant\'
                 ) AS explicitly_granted,
                 EXISTS (
                     SELECT 1
-                    FROM lumicine_user_roles ur
-                    JOIN lumicine_roles r ON r.id = ur.role_id AND r.is_active = 1
-                    JOIN lumicine_role_permissions rp ON rp.role_id = r.id
-                    JOIN lumicine_permissions p ON p.id = rp.permission_id
+                    FROM vai_tro_theo_nguoi_dung ur
+                    JOIN vai_tro r ON r.id = ur.role_id AND r.is_active = 1
+                    JOIN quyen_theo_vai_tro rp ON rp.role_id = r.id
+                    JOIN quyen p ON p.id = rp.permission_id
                     WHERE ur.user_id = :secondary_user_id
                       AND p.code = :secondary_code
                 )
                 OR (
                     NOT EXISTS (
-                        SELECT 1 FROM lumicine_user_roles legacy_roles
+                        SELECT 1 FROM vai_tro_theo_nguoi_dung legacy_roles
                         WHERE legacy_roles.user_id = :legacy_roles_user_id
                     )
                     AND EXISTS (
                         SELECT 1
-                        FROM lumicine_users u
-                        JOIN lumicine_roles r
+                        FROM nguoi_dung u
+                        JOIN vai_tro r
                           ON r.code = u.role
                          AND r.is_active = 1
-                        JOIN lumicine_role_permissions rp ON rp.role_id = r.id
-                        JOIN lumicine_permissions p ON p.id = rp.permission_id
+                        JOIN quyen_theo_vai_tro rp ON rp.role_id = r.id
+                        JOIN quyen p ON p.id = rp.permission_id
                         WHERE u.id = :legacy_user_id
                           AND p.code = :legacy_code
                     )
@@ -82,40 +82,40 @@ class AuthorizationModel extends BaseModel
     {
         $statement = $this->pdo->prepare(
             'SELECT DISTINCT p.code
-             FROM lumicine_permissions p
+             FROM quyen p
              WHERE (
                  EXISTS (
                      SELECT 1
-                     FROM lumicine_user_roles ur
-                     JOIN lumicine_roles r ON r.id = ur.role_id AND r.is_active = 1
-                     JOIN lumicine_role_permissions rp ON rp.role_id = r.id
+                     FROM vai_tro_theo_nguoi_dung ur
+                     JOIN vai_tro r ON r.id = ur.role_id AND r.is_active = 1
+                     JOIN quyen_theo_vai_tro rp ON rp.role_id = r.id
                      WHERE ur.user_id = :secondary_user_id
                        AND rp.permission_id = p.id
                  )
                  OR (
                      NOT EXISTS (
-                         SELECT 1 FROM lumicine_user_roles legacy_roles
+                         SELECT 1 FROM vai_tro_theo_nguoi_dung legacy_roles
                          WHERE legacy_roles.user_id = :legacy_roles_user_id
                      )
                      AND EXISTS (
                          SELECT 1
-                         FROM lumicine_users u
-                         JOIN lumicine_roles r ON r.code = u.role AND r.is_active = 1
-                         JOIN lumicine_role_permissions rp ON rp.role_id = r.id
+                         FROM nguoi_dung u
+                         JOIN vai_tro r ON r.code = u.role AND r.is_active = 1
+                         JOIN quyen_theo_vai_tro rp ON rp.role_id = r.id
                          WHERE u.id = :legacy_user_id
                            AND rp.permission_id = p.id
                      )
                  )
                  OR EXISTS (
                      SELECT 1
-                     FROM lumicine_user_permissions up
+                     FROM quyen_theo_nguoi_dung up
                      WHERE up.user_id = :grant_user_id
                        AND up.permission_id = p.id
                        AND up.effect = \'grant\'
                  )
              )
              AND NOT EXISTS (
-                 SELECT 1 FROM lumicine_user_permissions denied
+                 SELECT 1 FROM quyen_theo_nguoi_dung denied
                  WHERE denied.user_id = :deny_user_id
                    AND denied.permission_id = p.id
                    AND denied.effect = \'deny\'
@@ -136,7 +136,7 @@ class AuthorizationModel extends BaseModel
     {
         $roleStatement = $this->pdo->prepare(
             'SELECT u.role
-             FROM lumicine_users u
+             FROM nguoi_dung u
              WHERE u.id = :user_id
              LIMIT 1'
         );
@@ -168,7 +168,7 @@ class AuthorizationModel extends BaseModel
 
         $statement = $this->pdo->prepare(
             'SELECT scope_type, department_id, employee_id
-             FROM lumicine_management_scopes
+             FROM pham_vi_quan_ly
              WHERE user_id = :user_id'
         );
         $statement->execute(['user_id' => $userId]);
@@ -258,7 +258,7 @@ class AuthorizationModel extends BaseModel
     public function assignmentEmployeeId(int $assignmentId): ?int
     {
         return $this->entityEmployeeId(
-            'SELECT employee_id FROM shift_assignments WHERE id = :id LIMIT 1',
+            'SELECT employee_id FROM phan_ca WHERE id = :id LIMIT 1',
             $assignmentId
         );
     }
@@ -266,7 +266,7 @@ class AuthorizationModel extends BaseModel
     public function leaveEmployeeId(int $requestId): ?int
     {
         return $this->entityEmployeeId(
-            'SELECT employee_id FROM lumicine_leave_requests WHERE id = :id LIMIT 1',
+            'SELECT employee_id FROM don_nghi_phep WHERE id = :id LIMIT 1',
             $requestId
         );
     }
@@ -275,9 +275,9 @@ class AuthorizationModel extends BaseModel
     {
         $statement = $this->pdo->prepare(
             'SELECT COALESCE(o.employee_id, a.employee_id)
-             FROM overtime_requests o
-             LEFT JOIN attendance_records c ON c.id = o.attendance_record_id
-             LEFT JOIN shift_assignments a ON a.id = c.shift_assignment_id
+             FROM don_tang_ca o
+             LEFT JOIN cham_cong c ON c.id = o.attendance_record_id
+             LEFT JOIN phan_ca a ON a.id = c.shift_assignment_id
              WHERE o.id = :id
              LIMIT 1'
         );
@@ -290,7 +290,7 @@ class AuthorizationModel extends BaseModel
     public function salaryEmployeeId(int $salaryId): ?int
     {
         return $this->entityEmployeeId(
-            'SELECT employee_id FROM lumicine_salary WHERE id = :id LIMIT 1',
+            'SELECT employee_id FROM luong WHERE id = :id LIMIT 1',
             $salaryId
         );
     }
@@ -298,7 +298,7 @@ class AuthorizationModel extends BaseModel
     public function contractEmployeeId(int $contractId): ?int
     {
         return $this->entityEmployeeId(
-            'SELECT employee_id FROM lumicine_contracts WHERE id = :id LIMIT 1',
+            'SELECT employee_id FROM hop_dong WHERE id = :id LIMIT 1',
             $contractId
         );
     }
@@ -316,12 +316,12 @@ class AuthorizationModel extends BaseModel
     {
         $statement = $this->pdo->prepare(
             'SELECT 1
-             FROM lumicine_users
+             FROM nguoi_dung
              WHERE id = :user_id
                AND role IN (\'director\', \'hr\', \'chairman\', \'accountant\')
              UNION
              SELECT 1
-             FROM lumicine_management_scopes
+             FROM pham_vi_quan_ly
              WHERE user_id = :scope_user_id AND scope_type = \'company\'
              LIMIT 1'
         );
@@ -336,7 +336,7 @@ class AuthorizationModel extends BaseModel
     public function managedDepartmentIds(int $userId): array
     {
         $statement = $this->pdo->prepare(
-            'SELECT department_id FROM lumicine_management_scopes
+            'SELECT department_id FROM pham_vi_quan_ly
              WHERE user_id = :user_id
                AND scope_type IN (\'department\',\'managed_departments\')
                AND department_id IS NOT NULL'
@@ -349,24 +349,24 @@ class AuthorizationModel extends BaseModel
     public function managedEmployeeIds(int $userId): array
     {
         $statement = $this->pdo->prepare(
-            'SELECT employee_id FROM lumicine_management_scopes
+            'SELECT employee_id FROM pham_vi_quan_ly
              WHERE user_id = :scope_user_id
                AND scope_type = \'employee\'
                AND employee_id IS NOT NULL
              UNION
              SELECT report.id AS employee_id
-             FROM lumicine_users u
-             INNER JOIN employees manager
+             FROM nguoi_dung u
+             INNER JOIN nhan_vien manager
                  ON manager.id = COALESCE(
                      u.employee_id,
                      (
                          SELECT legacy.id
-                         FROM employees legacy
+                         FROM nhan_vien legacy
                          WHERE BINARY legacy.employee_code = BINARY u.employee_code
                          LIMIT 1
                      )
                  )
-             INNER JOIN employees report ON report.manager_employee_id = manager.id
+             INNER JOIN nhan_vien report ON report.manager_employee_id = manager.id
              WHERE u.id = :manager_user_id AND u.is_active = 1'
         );
         $statement->execute([
@@ -380,32 +380,32 @@ class AuthorizationModel extends BaseModel
     public function setScopes(int $userId, array $departmentIds, array $employeeIds = []): void
     {
         if ($userId < 1) {
-            throw new InvalidArgumentException('Người dùng không hợp lệ.');
+            throw new InvalidArgumentException('NgÆ°á»i dÃ¹ng khÃ´ng há»£p lá»‡.');
         }
 
         $this->pdo->beginTransaction();
         try {
-            $delete = $this->pdo->prepare('DELETE FROM lumicine_management_scopes WHERE user_id = :user_id');
+            $delete = $this->pdo->prepare('DELETE FROM pham_vi_quan_ly WHERE user_id = :user_id');
             $delete->execute(['user_id' => $userId]);
             $departmentInsert = $this->pdo->prepare(
-                'INSERT INTO lumicine_management_scopes (user_id, department_id, scope_type)
+                'INSERT INTO pham_vi_quan_ly (user_id, department_id, scope_type)
                  VALUES (:user_id, :department_id, \'managed_departments\')'
             );
             foreach (array_unique($departmentIds) as $departmentId) {
                 $departmentId = filter_var($departmentId, FILTER_VALIDATE_INT);
                 if ($departmentId === false || $departmentId < 1) {
-                    throw new InvalidArgumentException('Phạm vi phòng ban không hợp lệ.');
+                    throw new InvalidArgumentException('Pháº¡m vi phÃ²ng ban khÃ´ng há»£p lá»‡.');
                 }
                 $departmentInsert->execute(['user_id' => $userId, 'department_id' => $departmentId]);
             }
             $employeeInsert = $this->pdo->prepare(
-                'INSERT INTO lumicine_management_scopes (user_id, employee_id, scope_type)
+                'INSERT INTO pham_vi_quan_ly (user_id, employee_id, scope_type)
                  VALUES (:user_id, :employee_id, \'employee\')'
             );
             foreach (array_unique($employeeIds) as $employeeId) {
                 $employeeId = filter_var($employeeId, FILTER_VALIDATE_INT);
                 if ($employeeId === false || $employeeId < 1) {
-                    throw new InvalidArgumentException('Phạm vi nhân viên không hợp lệ.');
+                    throw new InvalidArgumentException('Pháº¡m vi nhÃ¢n viÃªn khÃ´ng há»£p lá»‡.');
                 }
                 $employeeInsert->execute(['user_id' => $userId, 'employee_id' => $employeeId]);
             }
@@ -421,11 +421,11 @@ class AuthorizationModel extends BaseModel
     public function setUserPermission(int $userId, string $permissionCode, string $effect): void
     {
         if (!in_array($effect, ['grant', 'deny'], true)) {
-            throw new InvalidArgumentException('Hiệu lực quyền không hợp lệ.');
+            throw new InvalidArgumentException('Hiá»‡u lá»±c quyá»n khÃ´ng há»£p lá»‡.');
         }
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_user_permissions (user_id, permission_id, effect)
-             SELECT :user_id, id, :effect FROM lumicine_permissions WHERE code = :code
+            'INSERT INTO quyen_theo_nguoi_dung (user_id, permission_id, effect)
+             SELECT :user_id, id, :effect FROM quyen WHERE code = :code
              ON DUPLICATE KEY UPDATE effect = VALUES(effect)'
         );
         $statement->execute([
@@ -434,10 +434,10 @@ class AuthorizationModel extends BaseModel
             'code' => $permissionCode,
         ]);
         if ($statement->rowCount() === 0) {
-            $check = $this->pdo->prepare('SELECT 1 FROM lumicine_permissions WHERE code = :code');
+            $check = $this->pdo->prepare('SELECT 1 FROM quyen WHERE code = :code');
             $check->execute(['code' => $permissionCode]);
             if ($check->fetchColumn() === false) {
-                throw new InvalidArgumentException('Không tìm thấy quyền cần cấp.');
+                throw new InvalidArgumentException('KhÃ´ng tÃ¬m tháº¥y quyá»n cáº§n cáº¥p.');
             }
         }
     }
@@ -446,8 +446,8 @@ class AuthorizationModel extends BaseModel
     {
         $statement = $this->pdo->prepare(
             'SELECT p.code, up.effect
-             FROM lumicine_user_permissions up
-             JOIN lumicine_permissions p ON p.id = up.permission_id
+             FROM quyen_theo_nguoi_dung up
+             JOIN quyen p ON p.id = up.permission_id
              WHERE up.user_id = :user_id
              ORDER BY p.code'
         );
@@ -458,7 +458,7 @@ class AuthorizationModel extends BaseModel
 
     public function userExists(int $userId): bool
     {
-        $statement = $this->pdo->prepare('SELECT 1 FROM lumicine_users WHERE id = :user_id');
+        $statement = $this->pdo->prepare('SELECT 1 FROM nguoi_dung WHERE id = :user_id');
         $statement->execute(['user_id' => $userId]);
 
         return $statement->fetchColumn() !== false;
@@ -466,7 +466,7 @@ class AuthorizationModel extends BaseModel
 
     private function departmentIdForEmployee(int $employeeId): ?int
     {
-        $statement = $this->pdo->prepare('SELECT department_id FROM employees WHERE id = :id LIMIT 1');
+        $statement = $this->pdo->prepare('SELECT department_id FROM nhan_vien WHERE id = :id LIMIT 1');
         $statement->execute(['id' => $employeeId]);
         $departmentId = $statement->fetchColumn();
 
@@ -482,7 +482,7 @@ class AuthorizationModel extends BaseModel
         ?array $newValues = null
     ): void {
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_activity_logs
+            'INSERT INTO nhat_ky_hoat_dong
                 (user_id, action, entity_type, entity_id, old_values, new_values, ip_address)
              VALUES
                 (:user_id, :action, :entity_type, :entity_id, :old_values, :new_values, :ip_address)'

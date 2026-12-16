@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 $migration = file_get_contents(
     __DIR__ . '/../database/migrations/2026-12-09-enable-multiple-user-roles.sql'
@@ -53,7 +53,7 @@ $assertContains(
     'Legacy role fallback is not limited to users without pivot assignments.'
 );
 $assertContains(
-    'JOIN lumicine_roles r ON r.id = ur.role_id AND r.is_active = 1',
+    'JOIN vai_tro r ON r.id = ur.role_id AND r.is_active = 1',
     $authorization,
     'Permissions are not aggregated from active assigned roles.'
 );
@@ -63,18 +63,24 @@ $assertContains(
     'User model does not support saving multiple roles.'
 );
 $assertContains(
-    'Vai trò chính phải nằm trong danh sách vai trò đã chọn.',
+    'Vai trÃ² chÃ­nh pháº£i náº±m trong danh sÃ¡ch vai trÃ² Ä‘Ã£ chá»n.',
     $userModel,
     'Role assignment does not validate the data-scope role.'
 );
-$rolesApiStart = strpos($api, "if (\$operation === 'roles')");
-if ($rolesApiStart === false) {
-    throw new RuntimeException('Multi-role API operation could not be located.');
-}
 $assertContains(
-    '$this->requirePermission((int) $user[\'id\'], \'permissions.manage\');',
-    substr($api, $rolesApiStart, 1200),
-    'Multi-role API operation is not protected by permissions.manage.'
+    "if (\$resource === 'employee-account-proposals')",
+    $api,
+    'Account changes do not use the proposal API.'
+);
+$assertContains(
+    "\$this->requirePermission(\$userId, 'accounts.approve');",
+    $api,
+    'Proposal decisions are not protected by accounts.approve.'
+);
+$assertContains(
+    'Táº¡o hoáº·c sá»­a tÃ i khoáº£n pháº£i Ä‘Æ°á»£c gá»­i dÆ°á»›i dáº¡ng Ä‘á» xuáº¥t Ä‘á»ƒ GiÃ¡m Ä‘á»‘c phÃª duyá»‡t.',
+    $api,
+    'Direct account changes can bypass approval.'
 );
 $assertContains(
     'static fn (array $role): string => (string) $role[\'code\']',
@@ -97,17 +103,17 @@ $assertContains(
     'Account form does not let administrators select the scope role.'
 );
 $assertContains(
-    'body.roles = roleCheckboxes',
+    'roles: roleCheckboxes.filter',
     $accountScript,
     'Account form does not submit multiple role selections.'
 );
 $assertContains(
-    'Không thể tự xử lý đơn nghỉ phép của chính mình.',
+    'KhÃ´ng thá»ƒ tá»± xá»­ lÃ½ Ä‘Æ¡n nghá»‰ phÃ©p cá»§a chÃ­nh mÃ¬nh.',
     $workforce,
     'Leave workflow no longer prevents self-approval.'
 );
 $assertContains(
-    'Không thể tự xử lý đơn tăng ca của chính mình.',
+    'KhÃ´ng thá»ƒ tá»± xá»­ lÃ½ Ä‘Æ¡n tÄƒng ca cá»§a chÃ­nh mÃ¬nh.',
     $workforce,
     'Overtime workflow no longer prevents self-approval.'
 );

@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 class HrmModulesModel extends BaseModel
 {
@@ -9,8 +9,8 @@ class HrmModulesModel extends BaseModel
     ): array
     {
         $sql = 'SELECT c.*, e.employee_code, e.full_name
-             FROM lumicine_contracts c
-             JOIN employees e ON e.id = c.employee_id
+             FROM hop_dong c
+             JOIN nhan_vien e ON e.id = c.employee_id
              WHERE (:all_employees = 1 OR c.employee_id = :employee_id)';
         $parameters = ['all_employees' => $employeeId === 0 ? 1 : 0, 'employee_id' => $employeeId];
         $sql .= $this->employeeScopeClause('e', $departmentIds, $scopeEmployeeIds, $parameters);
@@ -32,20 +32,20 @@ class HrmModulesModel extends BaseModel
         $status = $data['status'] ?? 'active';
 
         if (!$employeeId || $employeeId < 1 || $contractType === '') {
-            throw new InvalidArgumentException('Thông tin hợp đồng không hợp lệ.');
+            throw new InvalidArgumentException('ThÃ´ng tin há»£p Ä‘á»“ng khÃ´ng há»£p lá»‡.');
         }
         if ($basicSalary === false || $basicSalary < 0) {
-            throw new InvalidArgumentException('Lương cơ bản không hợp lệ.');
+            throw new InvalidArgumentException('LÆ°Æ¡ng cÆ¡ báº£n khÃ´ng há»£p lá»‡.');
         }
         if (!in_array($status, ['active', 'expired', 'terminated'], true)) {
-            throw new InvalidArgumentException('Trạng thái hợp đồng không hợp lệ.');
+            throw new InvalidArgumentException('Tráº¡ng thÃ¡i há»£p Ä‘á»“ng khÃ´ng há»£p lá»‡.');
         }
         if ($endDate !== null && $endDate < $startDate) {
-            throw new InvalidArgumentException('Ngày kết thúc hợp đồng không hợp lệ.');
+            throw new InvalidArgumentException('NgÃ y káº¿t thÃºc há»£p Ä‘á»“ng khÃ´ng há»£p lá»‡.');
         }
 
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_contracts
+            'INSERT INTO hop_dong
                 (employee_id, contract_type, contract_number, start_date, end_date, basic_salary, status)
              VALUES
                 (:employee_id, :contract_type, :contract_number, :start_date, :end_date, :basic_salary, :status)'
@@ -62,7 +62,7 @@ class HrmModulesModel extends BaseModel
             ]);
         } catch (PDOException $exception) {
             if ($exception->getCode() === '23000') {
-                throw new InvalidArgumentException('Số hợp đồng đã tồn tại hoặc nhân viên không hợp lệ.');
+                throw new InvalidArgumentException('Sá»‘ há»£p Ä‘á»“ng Ä‘Ã£ tá»“n táº¡i hoáº·c nhÃ¢n viÃªn khÃ´ng há»£p lá»‡.');
             }
             throw $exception;
         }
@@ -78,8 +78,8 @@ class HrmModulesModel extends BaseModel
     ): array
     {
         $sql = 'SELECT s.*, e.employee_code, e.full_name
-             FROM lumicine_salary s
-             JOIN employees e ON e.id = s.employee_id
+             FROM luong s
+             JOIN nhan_vien e ON e.id = s.employee_id
              WHERE (:all_employees = 1 OR s.employee_id = :employee_id)';
         $parameters = ['all_employees' => $employeeId === 0 ? 1 : 0, 'employee_id' => $employeeId];
         if ($lockedOnly) {
@@ -102,7 +102,7 @@ class HrmModulesModel extends BaseModel
         $from = $this->date($fromDate);
         $to = $this->date($toDate);
         if ($to < $from) {
-            throw new InvalidArgumentException('Khoảng thời gian báo cáo quỹ lương không hợp lệ.');
+            throw new InvalidArgumentException('Khoáº£ng thá»i gian bÃ¡o cÃ¡o quá»¹ lÆ°Æ¡ng khÃ´ng há»£p lá»‡.');
         }
 
         $parameters = ['from_date' => $from, 'to_date' => $to];
@@ -111,8 +111,8 @@ class HrmModulesModel extends BaseModel
                     COUNT(DISTINCT s.employee_id) AS employees,
                     COALESCE(SUM(s.gross_salary), 0) AS gross_salary,
                     COALESCE(SUM(s.net_salary), 0) AS net_salary
-                FROM lumicine_salary s
-                JOIN employees e ON e.id = s.employee_id
+                FROM luong s
+                JOIN nhan_vien e ON e.id = s.employee_id
                 WHERE s.period_start <= :to_date
                   AND s.period_end >= :from_date
                   AND s.status IN (\'locked\', \'paid\')';
@@ -121,7 +121,7 @@ class HrmModulesModel extends BaseModel
         $statement->execute($parameters);
         $report = $statement->fetch();
         if ($report === false) {
-            throw new RuntimeException('Không thể tải báo cáo quỹ lương.');
+            throw new RuntimeException('KhÃ´ng thá»ƒ táº£i bÃ¡o cÃ¡o quá»¹ lÆ°Æ¡ng.');
         }
 
         return $report;
@@ -139,7 +139,7 @@ class HrmModulesModel extends BaseModel
         $start = $this->date($periodStart);
         $end = $this->date($periodEnd);
         if ($end < $start) {
-            throw new InvalidArgumentException('Kỳ lương không hợp lệ.');
+            throw new InvalidArgumentException('Ká»³ lÆ°Æ¡ng khÃ´ng há»£p lá»‡.');
         }
 
         $this->pdo->beginTransaction();
@@ -149,7 +149,7 @@ class HrmModulesModel extends BaseModel
                 'employee_id' => $employeeId,
             ];
             $employeeSql = 'SELECT e.id
-                            FROM employees e
+                            FROM nhan_vien e
                             WHERE e.status = 1
                               AND (e.termination_date IS NULL OR e.termination_date > CURDATE())
                               AND (:all_employees = 1 OR e.id = :employee_id)'
@@ -160,7 +160,7 @@ class HrmModulesModel extends BaseModel
 
             $contract = $this->pdo->prepare(
                 'SELECT basic_salary
-                 FROM lumicine_contracts
+                 FROM hop_dong
                  WHERE employee_id = :employee_id
                    AND status = \'active\'
                    AND start_date <= :period_end
@@ -170,14 +170,14 @@ class HrmModulesModel extends BaseModel
             );
             $workday = $this->pdo->prepare(
                 'SELECT COUNT(DISTINCT work_date)
-                 FROM attendance_records
+                 FROM cham_cong
                  WHERE employee_id = :employee_id
                    AND work_date BETWEEN :period_start AND :period_end
                    AND status = \'DA_HOAN_THANH\''
             );
             $overtime = $this->pdo->prepare(
                 'SELECT COALESCE(SUM(TIME_TO_SEC(TIMEDIFF(end_at, start_at))/3600), 0)
-                 FROM overtime_requests
+                 FROM don_tang_ca
                  WHERE employee_id = :employee_id
                    AND status = \'DA_DUYET\'
                    AND start_at >= :period_start
@@ -185,7 +185,7 @@ class HrmModulesModel extends BaseModel
             );
 
             $insert = $this->pdo->prepare(
-                'INSERT INTO lumicine_salary
+                'INSERT INTO luong
                     (employee_id, period_start, period_end, base_salary, workday_salary,
                      overtime_salary, allowance, bonus, deduction, insurance, tax,
                      gross_salary, net_salary, status)
@@ -206,7 +206,7 @@ class HrmModulesModel extends BaseModel
             foreach ($employees as $employee) {
                 $id = (int) $employee['id'];
                 $locked = $this->pdo->prepare(
-                    'SELECT id FROM lumicine_salary
+                    'SELECT id FROM luong
                      WHERE employee_id = :employee_id
                        AND period_start = :period_start
                        AND period_end = :period_end
@@ -219,7 +219,7 @@ class HrmModulesModel extends BaseModel
                     'period_end' => $end,
                 ]);
                 if ($locked->fetchColumn() !== false) {
-                    throw new InvalidArgumentException('Không thể tính lại bảng lương đã khóa hoặc đã thanh toán.');
+                    throw new InvalidArgumentException('KhÃ´ng thá»ƒ tÃ­nh láº¡i báº£ng lÆ°Æ¡ng Ä‘Ã£ khÃ³a hoáº·c Ä‘Ã£ thanh toÃ¡n.');
                 }
                 $contract->execute([
                     'employee_id' => $id,
@@ -274,31 +274,31 @@ class HrmModulesModel extends BaseModel
         try {
             $salary = $this->pdo->prepare(
                 'SELECT employee_id, status
-                 FROM lumicine_salary
+                 FROM luong
                  WHERE id = :id
                  FOR UPDATE'
             );
             $salary->execute(['id' => $salaryId]);
             $record = $salary->fetch();
             if ($record === false) {
-                throw new InvalidArgumentException('Không tìm thấy phiếu lương.');
+                throw new InvalidArgumentException('KhÃ´ng tÃ¬m tháº¥y phiáº¿u lÆ°Æ¡ng.');
             }
             if ($approverEmployeeId !== null && (int) $record['employee_id'] === $approverEmployeeId) {
-                throw new DomainException('Bạn không thể duyệt hoặc khóa phiếu lương của chính mình.');
+                throw new DomainException('Báº¡n khÃ´ng thá»ƒ duyá»‡t hoáº·c khÃ³a phiáº¿u lÆ°Æ¡ng cá»§a chÃ­nh mÃ¬nh.');
             }
             if (!in_array($record['status'], ['draft', 'reviewed'], true)) {
-                throw new InvalidArgumentException('Phiếu lương không thể khóa.');
+                throw new InvalidArgumentException('Phiáº¿u lÆ°Æ¡ng khÃ´ng thá»ƒ khÃ³a.');
             }
 
             $statement = $this->pdo->prepare(
-                'UPDATE lumicine_salary
+                'UPDATE luong
                  SET status = \'locked\', locked_at = NOW(), approved_by = :approved_by, approved_at = NOW()
                  WHERE id = :id
                    AND status IN (\'draft\', \'reviewed\')'
             );
             $statement->execute(['approved_by' => $approvedBy, 'id' => $salaryId]);
             if ($statement->rowCount() === 0) {
-                throw new InvalidArgumentException('Phiếu lương không thể khóa.');
+                throw new InvalidArgumentException('Phiáº¿u lÆ°Æ¡ng khÃ´ng thá»ƒ khÃ³a.');
             }
             $this->pdo->commit();
         } catch (Throwable $exception) {
@@ -313,9 +313,9 @@ class HrmModulesModel extends BaseModel
     {
         $sql = 'SELECT r.*, d.department_name AS department_name,
                     COUNT(c.id) AS candidate_count
-             FROM lumicine_recruitment r
-             LEFT JOIN departments d ON d.id = r.department_id
-             LEFT JOIN lumicine_candidates c ON c.recruitment_id = r.id
+             FROM tuyen_dung r
+             LEFT JOIN phong_ban d ON d.id = r.department_id
+             LEFT JOIN ung_vien c ON c.recruitment_id = r.id
              WHERE 1=1';
         $parameters = [];
         if ($departmentIds !== null) {
@@ -335,7 +335,7 @@ class HrmModulesModel extends BaseModel
     public function recruitmentDepartmentId(int $recruitmentId): ?int
     {
         $statement = $this->pdo->prepare(
-            'SELECT department_id FROM lumicine_recruitment WHERE id = :id LIMIT 1'
+            'SELECT department_id FROM tuyen_dung WHERE id = :id LIMIT 1'
         );
         $statement->execute(['id' => $recruitmentId]);
         $departmentId = $statement->fetchColumn();
@@ -346,7 +346,7 @@ class HrmModulesModel extends BaseModel
     public function recruitmentExists(int $recruitmentId): bool
     {
         $statement = $this->pdo->prepare(
-            'SELECT 1 FROM lumicine_recruitment WHERE id = :id LIMIT 1'
+            'SELECT 1 FROM tuyen_dung WHERE id = :id LIMIT 1'
         );
         $statement->execute(['id' => $recruitmentId]);
 
@@ -356,7 +356,7 @@ class HrmModulesModel extends BaseModel
     public function recruitmentStatus(int $recruitmentId): ?string
     {
         $statement = $this->pdo->prepare(
-            'SELECT status FROM lumicine_recruitment WHERE id = :id LIMIT 1'
+            'SELECT status FROM tuyen_dung WHERE id = :id LIMIT 1'
         );
         $statement->execute(['id' => $recruitmentId]);
         $status = $statement->fetchColumn();
@@ -388,17 +388,17 @@ class HrmModulesModel extends BaseModel
         try {
             $statement = $this->pdo->prepare(
                 'SELECT status, created_by
-                 FROM lumicine_recruitment
+                 FROM tuyen_dung
                  WHERE id = :id
                  FOR UPDATE'
             );
             $statement->execute(['id' => $recruitmentId]);
             $request = $statement->fetch();
             if ($request === false) {
-                throw new InvalidArgumentException('Không tìm thấy đề xuất tuyển dụng.');
+                throw new InvalidArgumentException('KhÃ´ng tÃ¬m tháº¥y Ä‘á» xuáº¥t tuyá»ƒn dá»¥ng.');
             }
             if ((int) ($request['created_by'] ?? 0) === $actorUserId) {
-                throw new DomainException('Không thể tự xem xét hoặc phê duyệt đề xuất tuyển dụng.');
+                throw new DomainException('KhÃ´ng thá»ƒ tá»± xem xÃ©t hoáº·c phÃª duyá»‡t Ä‘á» xuáº¥t tuyá»ƒn dá»¥ng.');
             }
 
             $currentStatus = (string) $request['status'];
@@ -418,11 +418,11 @@ class HrmModulesModel extends BaseModel
                 $eventAction = 'rejected';
             }
             if ($nextStatus === null || $eventAction === null) {
-                throw new InvalidArgumentException('Thao tác không phù hợp với bước tuyển dụng hiện tại.');
+                throw new InvalidArgumentException('Thao tÃ¡c khÃ´ng phÃ¹ há»£p vá»›i bÆ°á»›c tuyá»ƒn dá»¥ng hiá»‡n táº¡i.');
             }
 
             $update = $this->pdo->prepare(
-                'UPDATE lumicine_recruitment SET status = :status WHERE id = :id'
+                'UPDATE tuyen_dung SET status = :status WHERE id = :id'
             );
             $update->execute(['status' => $nextStatus, 'id' => $recruitmentId]);
             $this->insertRecruitmentWorkflowEvent(
@@ -455,14 +455,14 @@ class HrmModulesModel extends BaseModel
         $createdBy = filter_var($data['createdBy'] ?? null, FILTER_VALIDATE_INT);
 
         if ($positionName === '' || !$quantity || $quantity < 1 || !$createdBy || $createdBy < 1) {
-            throw new InvalidArgumentException('Thông tin vị trí tuyển dụng không hợp lệ.');
+            throw new InvalidArgumentException('ThÃ´ng tin vá»‹ trÃ­ tuyá»ƒn dá»¥ng khÃ´ng há»£p lá»‡.');
         }
         if ($departmentId === false || $departmentId === null || $departmentId < 1) {
-            throw new InvalidArgumentException('Phòng ban tuyển dụng không hợp lệ.');
+            throw new InvalidArgumentException('PhÃ²ng ban tuyá»ƒn dá»¥ng khÃ´ng há»£p lá»‡.');
         }
 
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_recruitment
+            'INSERT INTO tuyen_dung
                 (position_name, department_id, quantity, description, status, created_by)
              VALUES
                 (:position_name, :department_id, :quantity, :description, \'proposed\', :created_by)'
@@ -483,13 +483,13 @@ class HrmModulesModel extends BaseModel
         $this->pdo->beginTransaction();
         try {
             $statement = $this->pdo->prepare(
-                'UPDATE lumicine_recruitment
+                'UPDATE tuyen_dung
                  SET status = \'cancelled\'
                  WHERE id = :id AND status = \'open\''
             );
             $statement->execute(['id' => $recruitmentId]);
             if ($statement->rowCount() === 0) {
-                throw new InvalidArgumentException('Chỉ có thể hủy vị trí đang tuyển dụng.');
+                throw new InvalidArgumentException('Chá»‰ cÃ³ thá»ƒ há»§y vá»‹ trÃ­ Ä‘ang tuyá»ƒn dá»¥ng.');
             }
             $this->insertRecruitmentWorkflowEvent(
                 $recruitmentId,
@@ -512,13 +512,13 @@ class HrmModulesModel extends BaseModel
         $this->pdo->beginTransaction();
         try {
             $statement = $this->pdo->prepare(
-                'UPDATE lumicine_recruitment
+                'UPDATE tuyen_dung
                  SET status = \'closed\'
                  WHERE id = :id AND status = \'open\''
             );
             $statement->execute(['id' => $recruitmentId]);
             if ($statement->rowCount() === 0) {
-                throw new InvalidArgumentException('Chỉ có thể đóng vị trí đang tuyển dụng.');
+                throw new InvalidArgumentException('Chá»‰ cÃ³ thá»ƒ Ä‘Ã³ng vá»‹ trÃ­ Ä‘ang tuyá»ƒn dá»¥ng.');
             }
             $this->insertRecruitmentWorkflowEvent(
                 $recruitmentId,
@@ -544,7 +544,7 @@ class HrmModulesModel extends BaseModel
         int $actorUserId
     ): void {
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_workflow_events
+            'INSERT INTO su_kien_quy_trinh
                 (workflow_type, workflow_id, action, stage_from, stage_to, actor_user_id)
              VALUES
                 (\'recruitment\', :workflow_id, :action, :stage_from, :stage_to, :actor_user_id)'
@@ -561,7 +561,7 @@ class HrmModulesModel extends BaseModel
     public function candidates(int $recruitmentId): array
     {
         $statement = $this->pdo->prepare(
-            'SELECT * FROM lumicine_candidates
+            'SELECT * FROM ung_vien
              WHERE recruitment_id = :recruitment_id
              ORDER BY created_at DESC'
         );
@@ -573,7 +573,7 @@ class HrmModulesModel extends BaseModel
     public function candidateRecruitmentId(int $candidateId): ?int
     {
         $statement = $this->pdo->prepare(
-            'SELECT recruitment_id FROM lumicine_candidates WHERE id = :id LIMIT 1'
+            'SELECT recruitment_id FROM ung_vien WHERE id = :id LIMIT 1'
         );
         $statement->execute(['id' => $candidateId]);
         $recruitmentId = $statement->fetchColumn();
@@ -593,22 +593,22 @@ class HrmModulesModel extends BaseModel
         $evaluation = $this->nullableText($data['evaluation'] ?? null, 65535);
 
         if (!$recruitmentId || $recruitmentId < 1 || $fullName === '') {
-            throw new InvalidArgumentException('Thông tin ứng viên không hợp lệ.');
+            throw new InvalidArgumentException('ThÃ´ng tin á»©ng viÃªn khÃ´ng há»£p lá»‡.');
         }
         if (!in_array($status, ['new', 'screening', 'interview', 'offered', 'hired', 'rejected'], true)) {
-            throw new InvalidArgumentException('Trạng thái ứng viên không hợp lệ.');
+            throw new InvalidArgumentException('Tráº¡ng thÃ¡i á»©ng viÃªn khÃ´ng há»£p lá»‡.');
         }
         if ($email !== null && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-            throw new InvalidArgumentException('Email ứng viên không hợp lệ.');
+            throw new InvalidArgumentException('Email á»©ng viÃªn khÃ´ng há»£p lá»‡.');
         }
 
         $id = filter_var($data['id'] ?? null, FILTER_VALIDATE_INT);
         if (array_key_exists('id', $data) && ($id === false || $id === null || $id < 1)) {
-            throw new InvalidArgumentException('Ứng viên không hợp lệ.');
+            throw new InvalidArgumentException('á»¨ng viÃªn khÃ´ng há»£p lá»‡.');
         }
         if ($id !== false && $id !== null) {
             $statement = $this->pdo->prepare(
-                'UPDATE lumicine_candidates
+                'UPDATE ung_vien
                  SET recruitment_id = :recruitment_id,
                      full_name = :full_name,
                      email = :email,
@@ -635,7 +635,7 @@ class HrmModulesModel extends BaseModel
         }
 
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_candidates
+            'INSERT INTO ung_vien
                 (recruitment_id, full_name, email, phone, cv_url, status, interview_at, evaluation)
              VALUES
                 (:recruitment_id, :full_name, :email, :phone, :cv_url, :status, :interview_at, :evaluation)'
@@ -656,7 +656,7 @@ class HrmModulesModel extends BaseModel
 
     public function deleteCandidate(int $candidateId): bool
     {
-        $statement = $this->pdo->prepare('DELETE FROM lumicine_candidates WHERE id = :id');
+        $statement = $this->pdo->prepare('DELETE FROM ung_vien WHERE id = :id');
         $statement->execute(['id' => $candidateId]);
 
         return $statement->rowCount() > 0;
@@ -670,11 +670,11 @@ class HrmModulesModel extends BaseModel
         $amount = filter_var($data['amount'] ?? 0, FILTER_VALIDATE_FLOAT);
         $date = $this->date($data['decisionDate'] ?? null);
         if (!$employeeId || $title === '' || $amount === false || $amount < 0) {
-            throw new InvalidArgumentException('Thông tin khen thưởng không hợp lệ.');
+            throw new InvalidArgumentException('ThÃ´ng tin khen thÆ°á»Ÿng khÃ´ng há»£p lá»‡.');
         }
 
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_rewards
+            'INSERT INTO khen_thuong
                 (employee_id, decision_title, achievement, reward_amount, decision_date, created_by)
              VALUES
                 (:employee_id, :title, :achievement, :amount, :decision_date, :created_by)'
@@ -699,11 +699,11 @@ class HrmModulesModel extends BaseModel
         $action = $this->text($data['action'] ?? null, 200);
         $date = $this->date($data['decisionDate'] ?? null);
         if (!$employeeId || $title === '' || $action === '') {
-            throw new InvalidArgumentException('Thông tin kỷ luật không hợp lệ.');
+            throw new InvalidArgumentException('ThÃ´ng tin ká»· luáº­t khÃ´ng há»£p lá»‡.');
         }
 
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_disciplinary_records
+            'INSERT INTO ky_luat
                 (employee_id, violation_title, violation_description, disciplinary_action, decision_date, created_by)
              VALUES
                 (:employee_id, :title, :description, :action, :decision_date, :created_by)'
@@ -749,12 +749,12 @@ class HrmModulesModel extends BaseModel
             'disciplinary_scope'
         );
         $sql = 'SELECT
-                    (SELECT COUNT(*) FROM lumicine_rewards r
-                     JOIN employees er ON er.id = r.employee_id
+                    (SELECT COUNT(*) FROM khen_thuong r
+                     JOIN nhan_vien er ON er.id = r.employee_id
                      WHERE (:all_employees_1 = 1 OR r.employee_id = :employee_id_1)'
             . $scopeClause1 . ') AS reward_count,
-                    (SELECT COUNT(*) FROM lumicine_disciplinary_records d
-                     JOIN employees ed ON ed.id = d.employee_id
+                    (SELECT COUNT(*) FROM ky_luat d
+                     JOIN nhan_vien ed ON ed.id = d.employee_id
                      WHERE (:all_employees_2 = 1 OR d.employee_id = :employee_id_2)'
             . $scopeClause2 . ') AS disciplinary_count';
         $statement = $this->pdo->prepare($sql);
@@ -781,11 +781,11 @@ class HrmModulesModel extends BaseModel
             return null;
         }
         if (!is_string($value)) {
-            throw new InvalidArgumentException('Nội dung không hợp lệ.');
+            throw new InvalidArgumentException('Ná»™i dung khÃ´ng há»£p lá»‡.');
         }
         $value = trim($value);
         if (lumicineUtf8Length($value) > $maxLength) {
-            throw new InvalidArgumentException('Nội dung quá dài.');
+            throw new InvalidArgumentException('Ná»™i dung quÃ¡ dÃ i.');
         }
         return $value;
     }
@@ -793,11 +793,11 @@ class HrmModulesModel extends BaseModel
     private function date(mixed $value): string
     {
         if (!is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
-            throw new InvalidArgumentException('Ngày không hợp lệ.');
+            throw new InvalidArgumentException('NgÃ y khÃ´ng há»£p lá»‡.');
         }
         $parts = explode('-', $value);
         if (!checkdate((int) $parts[1], (int) $parts[2], (int) $parts[0])) {
-            throw new InvalidArgumentException('Ngày không hợp lệ.');
+            throw new InvalidArgumentException('NgÃ y khÃ´ng há»£p lá»‡.');
         }
         return $value;
     }
@@ -813,7 +813,7 @@ class HrmModulesModel extends BaseModel
             return null;
         }
         if (!is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/', $value) !== 1) {
-            throw new InvalidArgumentException('Thời gian phỏng vấn không hợp lệ.');
+            throw new InvalidArgumentException('Thá»i gian phá»ng váº¥n khÃ´ng há»£p lá»‡.');
         }
         return str_replace('T', ' ', substr($value, 0, 16) . ':00');
     }

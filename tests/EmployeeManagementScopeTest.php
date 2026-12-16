@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 function assertContainsText(string $needle, string $haystack, string $message): void
 {
@@ -21,9 +21,9 @@ if ($scopeMethodEnd === false) {
 $scopeMethod = substr($authorization, $scopeMethodStart, $scopeMethodEnd - $scopeMethodStart);
 
 assertContainsText(
-    'FROM lumicine_user_roles ur',
+    'FROM vai_tro_theo_nguoi_dung ur',
     $authorization,
-    'Authorization does not aggregate roles from lumicine_user_roles.'
+    'Authorization does not aggregate roles from vai_tro_theo_nguoi_dung.'
 );
 assertContainsText(
     'searchManagedEmployees',

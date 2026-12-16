@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 class NotificationModel
 {
@@ -15,8 +15,8 @@ class NotificationModel
         try {
             $recipients = $pdo->prepare(
                 'SELECT u.id
-                 FROM employees e
-                 INNER JOIN lumicine_users u
+                 FROM nhan_vien e
+                 INNER JOIN nguoi_dung u
                      ON u.is_active = 1
                     AND (
                         u.employee_id = e.id
@@ -28,20 +28,20 @@ class NotificationModel
                  WHERE e.id = :employee_id
                    AND EXISTS (
                        SELECT 1
-                       FROM lumicine_permissions p
+                       FROM quyen p
                        WHERE p.code = \'notifications.self\'
                          AND (
                              EXISTS (
                                  SELECT 1
-                                 FROM lumicine_roles r
-                                 INNER JOIN lumicine_role_permissions rp ON rp.role_id = r.id
+                                 FROM vai_tro r
+                                 INNER JOIN quyen_theo_vai_tro rp ON rp.role_id = r.id
                                  WHERE r.code = u.role
                                    AND r.is_active = 1
                                    AND rp.permission_id = p.id
                              )
                              OR EXISTS (
                                  SELECT 1
-                                 FROM lumicine_user_permissions granted
+                                 FROM quyen_theo_nguoi_dung granted
                                  WHERE granted.user_id = u.id
                                    AND granted.permission_id = p.id
                                    AND granted.effect = \'grant\'
@@ -49,7 +49,7 @@ class NotificationModel
                          )
                          AND NOT EXISTS (
                              SELECT 1
-                             FROM lumicine_user_permissions denied
+                             FROM quyen_theo_nguoi_dung denied
                              WHERE denied.user_id = u.id
                                AND denied.permission_id = p.id
                                AND denied.effect = \'deny\'
@@ -58,7 +58,7 @@ class NotificationModel
             );
             $recipients->execute(['employee_id' => $employeeId]);
             $insert = $pdo->prepare(
-                'INSERT INTO lumicine_notifications
+                'INSERT INTO thong_bao
                     (user_id, title, message, type, url, entity_type, entity_id)
                  VALUES
                     (:user_id, :title, :message, :type, :url, :entity_type, :entity_id)'
@@ -94,13 +94,13 @@ class NotificationModel
             $authorization = new AuthorizationModel();
             $users = $pdo->query(
                 'SELECT u.id, u.role, COALESCE(u.employee_id, e.id) AS employee_id
-                 FROM lumicine_users u
-                 LEFT JOIN employees e
+                 FROM nguoi_dung u
+                 LEFT JOIN nhan_vien e
                     ON BINARY u.employee_code = BINARY e.employee_code
                  WHERE u.is_active = 1'
             );
             $insert = $pdo->prepare(
-                'INSERT INTO lumicine_notifications
+                'INSERT INTO thong_bao
                     (user_id, title, message, type, url, entity_type, entity_id)
                  VALUES
                     (:user_id, :title, :message, :type, :url, :entity_type, :entity_id)'

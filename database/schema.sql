@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS lumicine_users (
+﻿CREATE TABLE IF NOT EXISTS nguoi_dung (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     username VARCHAR(190) NOT NULL,
     display_name VARCHAR(120) NOT NULL,
@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS lumicine_users (
     UNIQUE KEY lumicine_users_employee_code_unique (employee_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS cham_cong_tai_khoan_cu (
 CREATE TABLE IF NOT EXISTS lumicine_face_profiles (
     employee_id INT NOT NULL,
     face_descriptor JSON NOT NULL,
@@ -57,9 +58,9 @@ CREATE TABLE IF NOT EXISTS lumicine_attendance (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    UNIQUE KEY lumicine_attendance_user_date_unique (user_id, attendance_date),
-    CONSTRAINT lumicine_attendance_user_fk
-        FOREIGN KEY (user_id) REFERENCES lumicine_users (id) ON DELETE CASCADE
+    UNIQUE KEY cham_cong_tai_khoan_cu_user_date_unique (user_id, attendance_date),
+    CONSTRAINT cham_cong_tai_khoan_cu_user_fk
+        FOREIGN KEY (user_id) REFERENCES nguoi_dung (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 ALTER TABLE nhan_vien
@@ -67,7 +68,7 @@ ADD COLUMN loai_nhan_vien ENUM('FULLTIME', 'INTERN')
 NOT NULL DEFAULT 'FULLTIME'
 AFTER chuc_vu;
 
-CREATE TABLE IF NOT EXISTS lumicine_notifications (
+CREATE TABLE IF NOT EXISTS thong_bao (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id BIGINT UNSIGNED NOT NULL,
     title VARCHAR(150) NOT NULL,
@@ -82,7 +83,7 @@ CREATE TABLE IF NOT EXISTS lumicine_notifications (
     KEY idx_notifications_user_read_created (user_id, read_at, created_at),
     KEY idx_notifications_user_type_created (user_id, type, created_at, id),
     CONSTRAINT fk_notifications_user
-        FOREIGN KEY (user_id) REFERENCES lumicine_users(id) ON DELETE CASCADE
+        FOREIGN KEY (user_id) REFERENCES nguoi_dung(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 

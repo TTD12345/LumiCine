@@ -462,17 +462,92 @@ class ApiController
                     $this->respond(['accounts' => $workforce->listEmployeeAccountMappings()]);
                 }
 
-                $payload = $this->readPayload();
                 $this->requirePermission((int) $user['id'], 'accounts.manage');
                 $this->requireCompanyScope($scope);
-                $userId = filter_var($payload['userId'] ?? null, FILTER_VALIDATE_INT);
-                $employeeCode = $payload['employeeCode'] ?? null;
-                if (!$userId || $userId < 1 || ($employeeCode !== null && !is_string($employeeCode))) {
-                    throw new InvalidArgumentException('Thông tin liên kết tài khoản không hợp lệ.');
+                $this->respond([
+                    'error' => 'Thay đổi liên kết tài khoản phải được lập thành đề xuất và Giám đốc phê duyệt.',
+                ], 403);
+            }
+            if ($resource === 'employee-account-proposals') {
+                $proposals = new AccountProposalModel();
+                $userId = (int) $user['id'];
+                if ($method === 'GET') {
+                    $isDirector = $proposals->isDirector($userId);
+                    $this->requirePermission(
+                        $userId,
+                        $isDirector ? 'accounts.approve' : 'accounts.propose'
+                    );
+                    if ($isDirector) {
+                        $proposals->requireDirector($userId);
+                    } else {
+                        $proposals->requireHr($userId);
+                    }
+                    $this->requireCompanyScope($scope);
+                    $this->respond([
+                        'proposals' => $proposals->listForUser($userId, $isDirector),
+                    ]);
                 }
 
-                $workforce->updateEmployeeAccountMapping($userId, $employeeCode);
-                $this->respond(['success' => true]);
+                $payload = $this->readPayload();
+                $operation = $payload['operation'] ?? null;
+                if (in_array($operation, ['save_draft', 'submit', 'cancel'], true)) {
+                    $this->requirePermission($userId, 'accounts.propose');
+                    $proposals->requireHr($userId);
+                    $this->requireCompanyScope($scope);
+                    if ($operation === 'cancel') {
+                        $proposalId = filter_var($payload['proposalId'] ?? null, FILTER_VALIDATE_INT);
+                        if (!$proposalId || $proposalId < 1) {
+                            throw new InvalidArgumentException('Đề xuất không hợp lệ.');
+                        }
+                        $proposals->cancelProposal((int) $proposalId, $userId);
+                        $this->respond(['success' => true]);
+                    }
+
+                    $this->respond([
+                        'proposal' => $proposals->saveProposal(
+                            $payload,
+                            $userId,
+                            $operation === 'submit'
+                        ),
+                    ], $operation === 'submit' ? 201 : 200);
+                }
+
+                if (in_array($operation, ['approve', 'reject', 'activation_link'], true)) {
+                    $this->requirePermission($userId, 'accounts.approve');
+                    $proposals->requireDirector($userId);
+                    $this->requireCompanyScope($scope);
+                    if ($operation === 'activation_link') {
+                        $accountId = filter_var($payload['accountId'] ?? null, FILTER_VALIDATE_INT);
+                        if (!$accountId || $accountId < 1) {
+                            throw new InvalidArgumentException('Tài khoản không hợp lệ.');
+                        }
+                        $this->respond([
+                            'activationUrl' => $proposals->reissueActivationLink((int) $accountId, $userId),
+                        ]);
+                    }
+
+                    $proposalId = filter_var($payload['proposalId'] ?? null, FILTER_VALIDATE_INT);
+                    $note = $payload['decisionNote'] ?? null;
+                    if (
+                        !$proposalId || $proposalId < 1
+                        || ($note !== null && !is_string($note))
+                    ) {
+                        throw new InvalidArgumentException('Thông tin xử lý đề xuất không hợp lệ.');
+                    }
+                    $activationUrl = $proposals->reviewProposal(
+                        (int) $proposalId,
+                        $userId,
+                        $operation === 'approve',
+                        $note
+                    );
+                    $response = ['success' => true];
+                    if ($activationUrl !== null) {
+                        $response['activationUrl'] = $activationUrl;
+                    }
+                    $this->respond($response);
+                }
+
+                throw new InvalidArgumentException('Thao tác đề xuất tài khoản không hợp lệ.');
             }
             if ($resource === 'employee-accounts') {
                 $this->requirePermission((int) $user['id'], 'accounts.manage');
@@ -487,32 +562,6 @@ class ApiController
 
                 $payload = $this->readPayload();
                 $operation = $payload['operation'] ?? 'save';
-                if ($operation === 'role') {
-                    $this->requirePermission((int) $user['id'], 'permissions.manage');
-                    $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
-                    $role = $payload['role'] ?? null;
-                    if (!$id || $id < 1 || !is_string($role)) {
-                        throw new InvalidArgumentException('Vai trò tài khoản không hợp lệ.');
-                    }
-                    $accounts->setEmployeeAccountRole((int) $id, $role, (int) $user['id']);
-                    $this->respond(['success' => true]);
-                }
-                if ($operation === 'roles') {
-                    $this->requirePermission((int) $user['id'], 'permissions.manage');
-                    $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
-                    $roles = $payload['roles'] ?? null;
-                    $scopeRole = $payload['scopeRole'] ?? null;
-                    if (!$id || $id < 1 || !is_array($roles) || !is_string($scopeRole)) {
-                        throw new InvalidArgumentException('Vai trò tài khoản không hợp lệ.');
-                    }
-                    $accounts->setEmployeeAccountRoles(
-                        (int) $id,
-                        $roles,
-                        $scopeRole,
-                        (int) $user['id']
-                    );
-                    $this->respond(['success' => true]);
-                }
                 if ($operation === 'delete') {
                     $id = filter_var($payload['id'] ?? null, FILTER_VALIDATE_INT);
                     if (!$id || $id < 1) {
@@ -522,12 +571,7 @@ class ApiController
                     $this->respond(['success' => true]);
                 }
 
-                if (array_key_exists('roles', $payload)) {
-                    $this->requirePermission((int) $user['id'], 'permissions.manage');
-                }
-                $this->respond([
-                    'id' => $accounts->saveEmployeeAccount($payload, (int) $user['id']),
-                ], 201);
+                throw new DomainException('Tạo hoặc sửa tài khoản phải được gửi dưới dạng đề xuất để Giám đốc phê duyệt.');
             }
             if ($resource === 'schedule') {
                 $date = $_GET['date'] ?? '';
