@@ -789,7 +789,7 @@ class ApiController
                     $this->respond([
                         'record' => $workforce->getAttendance($linkedEmployeeId, $date),
                         'history' => $workforce->attendanceHistory($linkedEmployeeId),
-                        'face' => $workforce->faceProfileStatus((int) $user['id'], $linkedEmployeeId),
+                        'face' => $workforce->faceProfileStatus($linkedEmployeeId),
                     ]);
                 }
                 $this->requirePermission((int) $user['id'], 'attendance.self');
@@ -804,10 +804,10 @@ class ApiController
                     if (!is_array($descriptors)) {
                         throw new InvalidArgumentException('Chưa nhận diện được khuôn mặt.');
                     }
-                    $workforce->enrollFace((int) $user['id'], $descriptors);
+                    $workforce->enrollFace($linkedEmployeeId, $descriptors);
                     $this->respond([
                         'success' => true,
-                        'face' => $workforce->faceProfileStatus((int) $user['id'], $linkedEmployeeId),
+                        'face' => $workforce->faceProfileStatus($linkedEmployeeId),
                     ]);
                 }
                 if ($operation === 'verify') {
@@ -815,7 +815,7 @@ class ApiController
                     if (!is_array($descriptor)) {
                         throw new InvalidArgumentException('Chưa nhận diện được khuôn mặt.');
                     }
-                    if (!$workforce->verifyFace((int) $user['id'], $descriptor, $linkedEmployeeId)) {
+                    if (!$workforce->verifyFace($linkedEmployeeId, $descriptor)) {
                         throw new InvalidArgumentException('Sai khuôn mặt. Vui lòng thử lại hoặc căn chỉnh đèn.');
                     }
                     $this->respond(['success' => true]);
@@ -824,7 +824,7 @@ class ApiController
                 if (!is_array($descriptor)) {
                     throw new InvalidArgumentException('Vui lòng xác thực khuôn mặt trước khi chấm công.');
                 }
-                if (!$workforce->verifyFace((int) $user['id'], $descriptor, $linkedEmployeeId)) {
+                if (!$workforce->verifyFace($linkedEmployeeId, $descriptor)) {
                     throw new InvalidArgumentException('Sai khuôn mặt. Chấm công đã bị hủy.');
                 }
                 $this->respond($workforce->punch($linkedEmployeeId, $date));

@@ -14,14 +14,14 @@ $dsn = sprintf(
 $pdo = new PDO($dsn, DB_USERNAME, DB_PASSWORD, DB_OPTIONS);
 
 $requiredTables = [
-    'lumicine_ai_permissions',
-    'lumicine_ai_role_permissions',
-    'lumicine_ai_user_permissions',
-    'lumicine_ai_data_scopes',
-    'lumicine_ai_field_policies',
-    'lumicine_ai_consent_records',
-    'lumicine_ai_access_logs',
-    'lumicine_ai_system_settings',
+    'quyen_ai',
+    'quyen_ai_theo_vai_tro',
+    'quyen_ai_theo_nguoi_dung',
+    'pham_vi_du_lieu_ai',
+    'chinh_sach_truong_ai',
+    'ghi_nhan_dong_y_ai',
+    'nhat_ky_truy_cap_ai',
+    'cau_hinh_he_thong_ai',
 ];
 
 foreach ($requiredTables as $table) {
@@ -56,21 +56,21 @@ foreach ($fieldPolicies as $fieldKey => $expectedPolicy) {
 }
 
 $permissionCount = (int) $pdo->query(
-    'SELECT COUNT(*) FROM lumicine_ai_permissions WHERE is_active = 1'
+    'SELECT COUNT(*) FROM quyen_ai WHERE is_active = 1'
 )->fetchColumn();
 if ($permissionCount < 15) {
     throw new RuntimeException('AI permission catalog was not seeded completely.');
 }
 
 $anyRolePermission = (int) $pdo->query(
-    'SELECT COUNT(*) FROM lumicine_ai_role_permissions'
+    'SELECT COUNT(*) FROM quyen_ai_theo_vai_tro'
 )->fetchColumn();
 if ($anyRolePermission === 0) {
     throw new RuntimeException('AI role permissions were not seeded.');
 }
 
 $runtimeSettings = (int) $pdo->query(
-    'SELECT COUNT(*) FROM lumicine_ai_system_settings'
+    'SELECT COUNT(*) FROM cau_hinh_he_thong_ai'
 )->fetchColumn();
 if ($runtimeSettings < 3) {
     throw new RuntimeException('AI runtime settings were not seeded.');

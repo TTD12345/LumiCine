@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 function assertContainsText(string $needle, string $haystack, string $message): void
 {

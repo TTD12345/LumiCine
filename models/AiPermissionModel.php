@@ -8,8 +8,8 @@ class AiPermissionModel extends BaseModel
             'SELECT
                 EXISTS (
                     SELECT 1
-                    FROM lumicine_ai_user_permissions up
-                    JOIN lumicine_ai_permissions p ON p.id = up.permission_id
+                    FROM quyen_ai_theo_nguoi_dung up
+                    JOIN quyen_ai p ON p.id = up.permission_id
                     WHERE up.user_id = :deny_user_id
                       AND p.code = :deny_code
                       AND up.effect = \'deny\'
@@ -17,8 +17,8 @@ class AiPermissionModel extends BaseModel
                 ) AS explicitly_denied,
                 EXISTS (
                     SELECT 1
-                    FROM lumicine_ai_user_permissions up
-                    JOIN lumicine_ai_permissions p ON p.id = up.permission_id
+                    FROM quyen_ai_theo_nguoi_dung up
+                    JOIN quyen_ai p ON p.id = up.permission_id
                     WHERE up.user_id = :grant_user_id
                       AND p.code = :grant_code
                       AND up.effect = \'grant\'
@@ -26,24 +26,24 @@ class AiPermissionModel extends BaseModel
                 ) AS explicitly_granted,
                 EXISTS (
                     SELECT 1
-                    FROM lumicine_user_roles ur
-                    JOIN lumicine_roles r ON r.id = ur.role_id AND r.is_active = 1
-                    JOIN lumicine_ai_role_permissions rp ON rp.role_id = r.id
-                    JOIN lumicine_ai_permissions p ON p.id = rp.permission_id
+                    FROM vai_tro_theo_nguoi_dung ur
+                    JOIN vai_tro r ON r.id = ur.role_id AND r.is_active = 1
+                    JOIN quyen_ai_theo_vai_tro rp ON rp.role_id = r.id
+                    JOIN quyen_ai p ON p.id = rp.permission_id
                     WHERE ur.user_id = :role_user_id
                       AND p.code = :role_code
                       AND p.is_active = 1
                 )
                 OR (
                     NOT EXISTS (
-                        SELECT 1 FROM lumicine_user_roles ur WHERE ur.user_id = :legacy_roles_user_id
+                        SELECT 1 FROM vai_tro_theo_nguoi_dung ur WHERE ur.user_id = :legacy_roles_user_id
                     )
                     AND EXISTS (
                         SELECT 1
-                        FROM lumicine_users u
-                        JOIN lumicine_roles r ON r.code = u.role AND r.is_active = 1
-                        JOIN lumicine_ai_role_permissions rp ON rp.role_id = r.id
-                        JOIN lumicine_ai_permissions p ON p.id = rp.permission_id
+                        FROM nguoi_dung u
+                        JOIN vai_tro r ON r.code = u.role AND r.is_active = 1
+                        JOIN quyen_ai_theo_vai_tro rp ON rp.role_id = r.id
+                        JOIN quyen_ai p ON p.id = rp.permission_id
                         WHERE u.id = :legacy_user_id
                           AND p.code = :legacy_code
                           AND p.is_active = 1
@@ -72,33 +72,33 @@ class AiPermissionModel extends BaseModel
     {
         $statement = $this->pdo->prepare(
             'SELECT p.code
-             FROM lumicine_ai_permissions p
+             FROM quyen_ai p
              WHERE p.is_active = 1
                AND (
                    EXISTS (
                        SELECT 1
-                       FROM lumicine_ai_user_permissions up
+                       FROM quyen_ai_theo_nguoi_dung up
                        WHERE up.user_id = :grant_user_id
                          AND up.permission_id = p.id
                          AND up.effect = \'grant\'
                    )
                    OR EXISTS (
                        SELECT 1
-                       FROM lumicine_user_roles ur
-                       JOIN lumicine_roles r ON r.id = ur.role_id AND r.is_active = 1
-                       JOIN lumicine_ai_role_permissions rp ON rp.role_id = r.id
+                       FROM vai_tro_theo_nguoi_dung ur
+                       JOIN vai_tro r ON r.id = ur.role_id AND r.is_active = 1
+                       JOIN quyen_ai_theo_vai_tro rp ON rp.role_id = r.id
                        WHERE ur.user_id = :role_user_id
                          AND rp.permission_id = p.id
                    )
                    OR (
                        NOT EXISTS (
-                           SELECT 1 FROM lumicine_user_roles ur WHERE ur.user_id = :legacy_roles_user_id
+                           SELECT 1 FROM vai_tro_theo_nguoi_dung ur WHERE ur.user_id = :legacy_roles_user_id
                        )
                        AND EXISTS (
                            SELECT 1
-                           FROM lumicine_users u
-                           JOIN lumicine_roles r ON r.code = u.role AND r.is_active = 1
-                           JOIN lumicine_ai_role_permissions rp ON rp.role_id = r.id
+                           FROM nguoi_dung u
+                           JOIN vai_tro r ON r.code = u.role AND r.is_active = 1
+                           JOIN quyen_ai_theo_vai_tro rp ON rp.role_id = r.id
                            WHERE u.id = :legacy_user_id
                              AND rp.permission_id = p.id
                        )
@@ -106,7 +106,7 @@ class AiPermissionModel extends BaseModel
                )
                AND NOT EXISTS (
                    SELECT 1
-                   FROM lumicine_ai_user_permissions denied
+                   FROM quyen_ai_theo_nguoi_dung denied
                    WHERE denied.user_id = :deny_user_id
                      AND denied.permission_id = p.id
                      AND denied.effect = \'deny\'
@@ -135,14 +135,14 @@ class AiPermissionModel extends BaseModel
 
         $statement = $this->pdo->prepare(
             'SELECT scope_type, department_id, employee_id
-             FROM lumicine_ai_data_scopes
+             FROM pham_vi_du_lieu_ai
              WHERE user_id = :user_id'
         );
         $statement->execute(['user_id' => $userId]);
         $aiScopes = $statement->fetchAll();
 
         if ($aiScopes === []) {
-            $role = $this->pdo->prepare('SELECT role FROM lumicine_users WHERE id = :user_id');
+            $role = $this->pdo->prepare('SELECT role FROM nguoi_dung WHERE id = :user_id');
             $role->execute(['user_id' => $userId]);
             $primaryRole = (string) $role->fetchColumn();
             if (in_array($primaryRole, ['hr', 'director', 'chairman', 'deputy_chairman'], true)
@@ -190,7 +190,7 @@ class AiPermissionModel extends BaseModel
     {
         $statement = $this->pdo->prepare(
             'SELECT field_key, name, policy, description
-             FROM lumicine_ai_field_policies
+             FROM chinh_sach_truong_ai
              WHERE field_key = :field_key'
         );
         $statement->execute(['field_key' => $fieldKey]);
@@ -202,7 +202,7 @@ class AiPermissionModel extends BaseModel
     {
         $statement = $this->pdo->prepare(
             'SELECT granted
-             FROM lumicine_ai_consent_records
+             FROM ghi_nhan_dong_y_ai
              WHERE user_id = :user_id
                AND purpose = :purpose
                AND granted = 1
@@ -218,7 +218,7 @@ class AiPermissionModel extends BaseModel
             throw new InvalidArgumentException('Mục đích xử lý dữ liệu AI không hợp lệ.');
         }
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_ai_consent_records
+            'INSERT INTO ghi_nhan_dong_y_ai
                 (user_id, purpose, granted, granted_at, revoked_at, source)
              VALUES
                 (:user_id, :purpose, :granted, :granted_at, :revoked_at, \'website\')
@@ -244,9 +244,9 @@ class AiPermissionModel extends BaseModel
             throw new InvalidArgumentException('Hiệu lực quyền AI không hợp lệ.');
         }
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_ai_user_permissions (user_id, permission_id, effect)
+            'INSERT INTO quyen_ai_theo_nguoi_dung (user_id, permission_id, effect)
              SELECT :user_id, id, :effect
-             FROM lumicine_ai_permissions
+             FROM quyen_ai
              WHERE code = :code AND is_active = 1
              ON DUPLICATE KEY UPDATE effect = VALUES(effect)'
         );
@@ -265,11 +265,11 @@ class AiPermissionModel extends BaseModel
         $this->pdo->beginTransaction();
         try {
             $delete = $this->pdo->prepare(
-                'DELETE FROM lumicine_ai_data_scopes WHERE user_id = :user_id'
+                'DELETE FROM pham_vi_du_lieu_ai WHERE user_id = :user_id'
             );
             $delete->execute(['user_id' => $userId]);
             $insert = $this->pdo->prepare(
-                'INSERT INTO lumicine_ai_data_scopes
+                'INSERT INTO pham_vi_du_lieu_ai
                     (user_id, scope_type, department_id, employee_id)
                  VALUES (:user_id, :scope_type, :department_id, :employee_id)'
             );
@@ -300,7 +300,7 @@ class AiPermissionModel extends BaseModel
     {
         return $this->pdo->query(
             'SELECT id, code, name, module, description
-             FROM lumicine_ai_permissions
+             FROM quyen_ai
              WHERE is_active = 1
              ORDER BY module, code'
         )->fetchAll();
@@ -311,8 +311,8 @@ class AiPermissionModel extends BaseModel
         return $this->pdo->query(
             'SELECT u.id, u.username, u.display_name, u.role,
                     COALESCE(r.name, u.role) AS role_name
-             FROM lumicine_users u
-             LEFT JOIN lumicine_roles r ON r.code = u.role
+             FROM nguoi_dung u
+             LEFT JOIN vai_tro r ON r.code = u.role
              WHERE u.is_active = 1
              ORDER BY u.display_name, u.username'
         )->fetchAll();
@@ -322,8 +322,8 @@ class AiPermissionModel extends BaseModel
     {
         $statement = $this->pdo->prepare(
             'SELECT p.code, up.effect
-             FROM lumicine_ai_user_permissions up
-             JOIN lumicine_ai_permissions p ON p.id = up.permission_id
+             FROM quyen_ai_theo_nguoi_dung up
+             JOIN quyen_ai p ON p.id = up.permission_id
              WHERE up.user_id = :user_id
              ORDER BY p.code'
         );
@@ -335,7 +335,7 @@ class AiPermissionModel extends BaseModel
     {
         $statement = $this->pdo->prepare(
             'SELECT scope_type, department_id, employee_id
-             FROM lumicine_ai_data_scopes
+             FROM pham_vi_du_lieu_ai
              WHERE user_id = :user_id
              ORDER BY scope_type, department_id, employee_id'
         );
@@ -349,7 +349,7 @@ class AiPermissionModel extends BaseModel
             throw new InvalidArgumentException('Khóa cấu hình AI không hợp lệ.');
         }
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_ai_system_settings (setting_key, setting_value)
+            'INSERT INTO cau_hinh_he_thong_ai (setting_key, setting_value)
              VALUES (:key, :value)
              ON DUPLICATE KEY UPDATE
                 setting_value = VALUES(setting_value),
@@ -368,7 +368,7 @@ class AiPermissionModel extends BaseModel
         ?string $question = null
     ): void {
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_ai_access_logs
+            'INSERT INTO nhat_ky_truy_cap_ai
                 (user_id, module, action, data_scope, permission_result, reason, question_hash, ip_address)
              VALUES
                 (:user_id, :module, :action, :data_scope, :permission_result, :reason, :question_hash, :ip_address)'

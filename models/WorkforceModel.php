@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 require_once __DIR__ . '/SchedulePlanningEngine.php';
 require_once __DIR__ . '/WorkSchedule.php';
@@ -2153,9 +2153,9 @@ class WorkforceModel extends BaseModel
                     COALESCE(c.late_minutes, 0) AS late_minutes,
                     COALESCE(c.early_minutes, 0) AS early_minutes,
                     c.status AS attendance_status
-             FROM attendance_records c
-             LEFT JOIN shift_assignments a ON a.id = c.shift_assignment_id
-             INNER JOIN employees e ON e.id = c.employee_id
+             FROM cham_cong c
+             LEFT JOIN phan_ca a ON a.id = c.shift_assignment_id
+             INNER JOIN nhan_vien e ON e.id = c.employee_id
              WHERE c.employee_id = :employee_id
                AND COALESCE(c.work_date, a.work_date) >= :from_date
                AND COALESCE(c.work_date, a.work_date) <= :to_date
@@ -2172,46 +2172,16 @@ class WorkforceModel extends BaseModel
         return $statement->fetchAll();
     }
 
-    public function faceProfileStatus(int $accountId, ?int $employeeId = null): array
+    public function faceProfileStatus(int $employeeId): array
     {
         $statement = $this->pdo->prepare(
             'SELECT enrolled_at, updated_at
              FROM ho_so_khuon_mat
              WHERE employee_id = :employee_id
-             FROM lumicine_account_face_profiles
-             WHERE account_id = :account_id
              LIMIT 1'
         );
-        $statement->execute(['account_id' => $accountId]);
+        $statement->execute(['employee_id' => $employeeId]);
         $profile = $statement->fetch();
-
-        if ($profile === false && $employeeId !== null) {
-            $legacyStatement = $this->pdo->prepare(
-                'SELECT face_descriptor, enrolled_at, updated_at
-                 FROM lumicine_face_profiles
-                 WHERE employee_id = :employee_id
-                 LIMIT 1'
-            );
-            $legacyStatement->execute(['employee_id' => $employeeId]);
-            $legacyProfile = $legacyStatement->fetch();
-            if ($legacyProfile !== false) {
-                $copyStatement = $this->pdo->prepare(
-                    'INSERT INTO lumicine_account_face_profiles
-                        (account_id, face_descriptor, enrolled_at, updated_at)
-                     VALUES (:account_id, :face_descriptor, :enrolled_at, :updated_at)
-                     ON DUPLICATE KEY UPDATE
-                        face_descriptor = VALUES(face_descriptor),
-                        updated_at = VALUES(updated_at)'
-                );
-                $copyStatement->execute([
-                    'account_id' => $accountId,
-                    'face_descriptor' => $legacyProfile['face_descriptor'],
-                    'enrolled_at' => $legacyProfile['enrolled_at'],
-                    'updated_at' => $legacyProfile['updated_at'],
-                ]);
-                $profile = $legacyProfile;
-            }
-        }
 
         return [
             'enrolled' => $profile !== false,
@@ -2260,19 +2230,9 @@ class WorkforceModel extends BaseModel
         return $normalized;
     }
 
-    public function enrollFace(int $accountId, array $descriptors): void
+    public function enrollFace(int $employeeId, array $descriptors): void
     {
         $descriptors = $this->normalizeFaceDescriptors($descriptors);
-        $statement = $this->pdo->prepare(
-            'INSERT INTO ho_so_khuon_mat (employee_id, face_descriptor)
-             VALUES (:employee_id, :descriptor)
-             ON DUPLICATE KEY UPDATE
-                 face_descriptor = VALUES(face_descriptor)'
-        );
-        $statement->execute([
-            'employee_id' => $employeeId,
-            'descriptor' => json_encode($descriptors, JSON_UNESCAPED_UNICODE),
-        ]);
         $lockStatement = $this->pdo->query("SELECT GET_LOCK('lumicine_face_profile_enrollment', 10)");
         if ((int) $lockStatement->fetchColumn() !== 1) {
             throw new RuntimeException('Không thể xác thực đăng ký khuôn mặt lúc này. Vui lòng thử lại.');
@@ -2280,11 +2240,11 @@ class WorkforceModel extends BaseModel
 
         try {
             $statement = $this->pdo->prepare(
-                'SELECT account_id, face_descriptor
-                 FROM lumicine_account_face_profiles
-                 WHERE account_id <> :account_id'
+                'SELECT employee_id, face_descriptor
+                 FROM ho_so_khuon_mat
+                 WHERE employee_id <> :employee_id'
             );
-            $statement->execute(['account_id' => $accountId]);
+            $statement->execute(['employee_id' => $employeeId]);
             while ($profile = $statement->fetch()) {
                 $savedDescriptors = json_decode((string) $profile['face_descriptor'], true);
                 if (!is_array($savedDescriptors)) {
@@ -2301,14 +2261,14 @@ class WorkforceModel extends BaseModel
             }
 
             $insertStatement = $this->pdo->prepare(
-                'INSERT INTO lumicine_account_face_profiles (account_id, face_descriptor)
-                 VALUES (:account_id, :descriptor)
+                'INSERT INTO ho_so_khuon_mat (employee_id, face_descriptor)
+                 VALUES (:employee_id, :descriptor)
                  ON DUPLICATE KEY UPDATE
                      face_descriptor = VALUES(face_descriptor)'
             );
             $insertStatement->execute([
-                'account_id' => $accountId,
-                'descriptor' => json_encode($descriptors, JSON_UNESCAPED_UNICODE),
+                'employee_id' => $employeeId,
+                'descriptor' => json_encode($descriptors, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
             ]);
         } finally {
             $this->pdo->query("SELECT RELEASE_LOCK('lumicine_face_profile_enrollment')");
@@ -2331,44 +2291,19 @@ class WorkforceModel extends BaseModel
         return false;
     }
 
-    public function verifyFace(int $accountId, array $descriptor, ?int $employeeId = null): bool
+    public function verifyFace(int $employeeId, array $descriptor): bool
     {
         $descriptor = $this->validateFaceDescriptor($descriptor);
         $statement = $this->pdo->prepare(
             'SELECT face_descriptor
              FROM ho_so_khuon_mat
              WHERE employee_id = :employee_id
-             FROM lumicine_account_face_profiles
-             WHERE account_id = :account_id
              LIMIT 1'
         );
-        $statement->execute(['account_id' => $accountId]);
+        $statement->execute(['employee_id' => $employeeId]);
         $profile = $statement->fetch();
         if ($profile === false) {
-            throw new InvalidArgumentException('Báº¡n chÆ°a Ä‘Äƒng kÃ½ khuÃ´n máº·t.');
-            if ($employeeId === null) {
-                throw new InvalidArgumentException('Bạn chưa đăng ký khuôn mặt.');
-            }
-            $legacyStatement = $this->pdo->prepare(
-                'SELECT face_descriptor
-                 FROM lumicine_face_profiles
-                 WHERE employee_id = :employee_id
-                 LIMIT 1'
-            );
-            $legacyStatement->execute(['employee_id' => $employeeId]);
-            $profile = $legacyStatement->fetch();
-            if ($profile === false) {
-                throw new InvalidArgumentException('Bạn chưa đăng ký khuôn mặt.');
-            }
-            $copyStatement = $this->pdo->prepare(
-                'INSERT INTO lumicine_account_face_profiles (account_id, face_descriptor)
-                 VALUES (:account_id, :face_descriptor)
-                 ON DUPLICATE KEY UPDATE face_descriptor = VALUES(face_descriptor)'
-            );
-            $copyStatement->execute([
-                'account_id' => $accountId,
-                'face_descriptor' => $profile['face_descriptor'],
-            ]);
+            throw new InvalidArgumentException('Bạn chưa đăng ký khuôn mặt.');
         }
 
         $savedDescriptor = json_decode((string) $profile['face_descriptor'], true);
@@ -2843,9 +2778,6 @@ class WorkforceModel extends BaseModel
 
             $insert = $this->pdo->prepare(
                 'INSERT INTO don_nghi_phep
-                 (employee_id, start_at, end_at, leave_type, reason, status)
-                 VALUES (:employee_id, :start_at, :end_at, :leave_type, :reason, \'CHO_DUYET\')'
-                'INSERT INTO lumicine_leave_requests
                  (employee_id, start_at, end_at, leave_type, reason, status, workflow_stage)
                  VALUES (:employee_id, :start_at, :end_at, :leave_type, :reason, \'CHO_DUYET\', :workflow_stage)'
             );
@@ -2861,10 +2793,6 @@ class WorkforceModel extends BaseModel
             NotificationModel::sendToPermissionRecipients(
                 $this->pdo,
                 $employeeId,
-                'leave.receive',
-                'CÃ³ yÃªu cáº§u nghá»‰ phÃ©p má»›i',
-                sprintf(
-                    '%s Ä‘Ã£ gá»­i Ä‘Æ¡n nghá»‰ phÃ©p ngÃ y %s, tá»« %s Ä‘áº¿n %s. Tráº¡ng thÃ¡i: chá» duyá»‡t. Vui lÃ²ng kiá»ƒm tra vÃ  xá»­ lÃ½.',
                 'leave.confirm',
                 'Có yêu cầu nghỉ phép cần trưởng phòng xác nhận',
                 sprintf(
