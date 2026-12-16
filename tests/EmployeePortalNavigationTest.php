@@ -35,6 +35,12 @@ $reportOnlyPermissions = ['reports.view'];
 if ($invoke('managementLandingAction', $reportOnlyPermissions) !== 'admin-reports') {
     throw new RuntimeException('A user without dashboard permission should land on an allowed module.');
 }
+if ($invoke('notificationHomeAction', ['dashboard.view', 'attendance.self.view']) !== 'dashboard') {
+    throw new RuntimeException('Notifications should return users with the employee portal to their dashboard.');
+}
+if ($invoke('notificationHomeAction', ['dashboard.view', 'reports.view']) !== 'admin-overview') {
+    throw new RuntimeException('Notifications should return management-only users to the management overview.');
+}
 
 if (!defined('APP_BOOTSTRAPPED')) {
     define('APP_BOOTSTRAPPED', true);

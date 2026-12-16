@@ -82,6 +82,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="assets/css/hrm.css?v=<?= (int) filemtime(__DIR__ . '/../assets/css/hrm.css') ?>" rel="stylesheet">
+    <link href="assets/css/ai-chatbox.css?v=20261213" rel="stylesheet">
     <?php if ($isOvertime): ?><link href="assets/css/overtime.css?v=<?= (int) filemtime(__DIR__ . '/../assets/css/overtime.css') ?>" rel="stylesheet"><?php endif; ?>
     <?php if ($isSchedule): ?><link href="assets/css/schedule.css?v=<?= (int) filemtime(__DIR__ . '/../assets/css/schedule.css') ?>" rel="stylesheet"><?php endif; ?>
 </head>
@@ -105,6 +106,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
         <p class="nav-caption nav-caption-settings">HỆ THỐNG</p>
         <nav class="nav flex-column sidebar-nav">
             <?php if ($hasAnyPermission(['settings.manage'])): ?><a class="nav-link <?= $section === 'settings' ? 'active' : '' ?>" href="?action=admin-settings"><i class="bi bi-gear"></i><span>Cài đặt</span></a><?php endif; ?>
+            <?php if ($hasAnyPermission(['permissions.manage'])): ?><a class="nav-link" href="index.php?action=ai-permissions"><i class="bi bi-shield-lock"></i><span>Quyền AI</span></a><?php endif; ?>
             <?php if ($hasEmployeePortal): ?><a class="nav-link" href="index.php?action=dashboard"><i class="bi bi-person-workspace"></i><span>Trang Nhân viên</span></a><?php endif; ?>
         </nav>
         <div class="sidebar-bottom">
@@ -152,7 +154,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                 <section class="schedule-page">
                     <nav class="schedule-mode-switch" aria-label="Chế độ quản lý phân ca">
                         <a class="<?= $scheduleMode === 'manage' ? 'active' : '' ?>" href="?action=admin-schedule">Lịch phân ca</a>
-                        <a class="<?= $scheduleMode === 'auto' ? 'active' : '' ?>" href="?action=admin-schedule&amp;mode=auto">Quy tắc & tự động phân ca</a>
+                        <?php if ($hasPermission('schedule.rules.manage')): ?><a class="<?= $scheduleMode === 'auto' ? 'active' : '' ?>" href="?action=admin-schedule&amp;mode=auto">Quy tắc & tự động phân ca</a><?php endif; ?>
                     </nav>
                     <?php if ($scheduleMode === 'auto'): ?>
                         <div class="auto-schedule-layout">
@@ -321,7 +323,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                     <form id="schedule-form">
                         <header><div><span>THÔNG TIN CA</span><h2 id="schedule-dialog-title">Tạo ca làm việc</h2></div><button type="button" id="schedule-dialog-close" aria-label="Đóng"><i class="bi bi-x-lg"></i></button></header>
                         <div class="schedule-dialog-grid">
-                            <label class="full">Nhân viên<select name="employeeId" required><option value="">Chọn nhân viên</option><?php foreach ($scheduleEmployees as $employee): ?><?php if ($employee['employee_type'] === WorkSchedule::INTERN): ?><option value="<?= (int) $employee['id'] ?>"><?= $escape($employee['name']) ?> - <?= $escape($employee['code']) ?> (Intern)</option><?php endif; ?><?php endforeach; ?></select></label>
+                            <label class="full">Nhân viên<select name="employeeId" required><option value="">Chọn nhân viên</option><?php $scheduleInterns = array_filter($scheduleEmployees, static fn (array $employee): bool => $employee['employee_type'] === WorkSchedule::INTERN); ?><?php if ($scheduleInterns === []): ?><option value="" disabled>Chưa có nhân viên Intern — đổi loại nhân viên trong Quản lý nhân viên</option><?php else: ?><?php foreach ($scheduleInterns as $employee): ?><option value="<?= (int) $employee['id'] ?>"><?= $escape($employee['name']) ?> - <?= $escape($employee['code']) ?> (Intern)</option><?php endforeach; ?><?php endif; ?></select></label>
                             <label class="full">Loại ca làm việc
                                 <select name="shiftId" required>
                                     <option value="">Chọn ca làm việc</option>
@@ -964,6 +966,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
     </script>
 <?php endif; ?>
 <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container" aria-live="polite"></div>
+<?php require PATH_VIEW . 'ai_chat_widget.php'; ?>
 <?php require PATH_VIEW . 'api-config.php'; ?>
 <script>window.lumiCinePermissions = <?= json_encode(array_values($permissionCodes), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <script src="assets/js/admin-section.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/admin-section.js') ?>" defer></script>

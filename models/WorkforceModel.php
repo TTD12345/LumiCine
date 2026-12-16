@@ -2137,16 +2137,81 @@ class WorkforceModel extends BaseModel
         return $statement->fetchAll();
     }
 
-    public function faceProfileStatus(int $employeeId): array
+    public function attendanceHistoryRange(int $employeeId, string $fromDate, string $toDate): array
+    {
+        $this->validateDate($fromDate);
+        $this->validateDate($toDate);
+        if ($fromDate > $toDate) {
+            throw new InvalidArgumentException('Khoảng ngày chấm công không hợp lệ.');
+        }
+
+        $statement = $this->pdo->prepare(
+            'SELECT COALESCE(c.work_date, a.work_date) AS date,
+                    DATE_FORMAT(c.check_in_at, \'%H:%i\') AS check_in,
+                    DATE_FORMAT(c.check_out_at, \'%H:%i\') AS check_out,
+                    c.worked_minutes AS worked_minutes,
+                    COALESCE(c.late_minutes, 0) AS late_minutes,
+                    COALESCE(c.early_minutes, 0) AS early_minutes,
+                    c.status AS attendance_status
+             FROM attendance_records c
+             LEFT JOIN shift_assignments a ON a.id = c.shift_assignment_id
+             INNER JOIN employees e ON e.id = c.employee_id
+             WHERE c.employee_id = :employee_id
+               AND COALESCE(c.work_date, a.work_date) >= :from_date
+               AND COALESCE(c.work_date, a.work_date) <= :to_date
+               AND (e.termination_date IS NULL OR COALESCE(c.work_date, a.work_date) < e.termination_date)
+             ORDER BY COALESCE(c.work_date, a.work_date) DESC, c.id DESC
+             LIMIT 90'
+        );
+        $statement->execute([
+            'employee_id' => $employeeId,
+            'from_date' => $fromDate,
+            'to_date' => $toDate,
+        ]);
+
+        return $statement->fetchAll();
+    }
+
+    public function faceProfileStatus(int $accountId, ?int $employeeId = null): array
     {
         $statement = $this->pdo->prepare(
             'SELECT enrolled_at, updated_at
              FROM ho_so_khuon_mat
              WHERE employee_id = :employee_id
+             FROM lumicine_account_face_profiles
+             WHERE account_id = :account_id
              LIMIT 1'
         );
-        $statement->execute(['employee_id' => $employeeId]);
+        $statement->execute(['account_id' => $accountId]);
         $profile = $statement->fetch();
+
+        if ($profile === false && $employeeId !== null) {
+            $legacyStatement = $this->pdo->prepare(
+                'SELECT face_descriptor, enrolled_at, updated_at
+                 FROM lumicine_face_profiles
+                 WHERE employee_id = :employee_id
+                 LIMIT 1'
+            );
+            $legacyStatement->execute(['employee_id' => $employeeId]);
+            $legacyProfile = $legacyStatement->fetch();
+            if ($legacyProfile !== false) {
+                $copyStatement = $this->pdo->prepare(
+                    'INSERT INTO lumicine_account_face_profiles
+                        (account_id, face_descriptor, enrolled_at, updated_at)
+                     VALUES (:account_id, :face_descriptor, :enrolled_at, :updated_at)
+                     ON DUPLICATE KEY UPDATE
+                        face_descriptor = VALUES(face_descriptor),
+                        updated_at = VALUES(updated_at)'
+                );
+                $copyStatement->execute([
+                    'account_id' => $accountId,
+                    'face_descriptor' => $legacyProfile['face_descriptor'],
+                    'enrolled_at' => $legacyProfile['enrolled_at'],
+                    'updated_at' => $legacyProfile['updated_at'],
+                ]);
+                $profile = $legacyProfile;
+            }
+        }
 
         return [
             'enrolled' => $profile !== false,
@@ -2195,7 +2260,7 @@ class WorkforceModel extends BaseModel
         return $normalized;
     }
 
-    public function enrollFace(int $employeeId, array $descriptors): void
+    public function enrollFace(int $accountId, array $descriptors): void
     {
         $descriptors = $this->normalizeFaceDescriptors($descriptors);
         $statement = $this->pdo->prepare(
@@ -2208,21 +2273,102 @@ class WorkforceModel extends BaseModel
             'employee_id' => $employeeId,
             'descriptor' => json_encode($descriptors, JSON_UNESCAPED_UNICODE),
         ]);
+        $lockStatement = $this->pdo->query("SELECT GET_LOCK('lumicine_face_profile_enrollment', 10)");
+        if ((int) $lockStatement->fetchColumn() !== 1) {
+            throw new RuntimeException('Không thể xác thực đăng ký khuôn mặt lúc này. Vui lòng thử lại.');
+        }
+
+        try {
+            $statement = $this->pdo->prepare(
+                'SELECT account_id, face_descriptor
+                 FROM lumicine_account_face_profiles
+                 WHERE account_id <> :account_id'
+            );
+            $statement->execute(['account_id' => $accountId]);
+            while ($profile = $statement->fetch()) {
+                $savedDescriptors = json_decode((string) $profile['face_descriptor'], true);
+                if (!is_array($savedDescriptors)) {
+                    throw new RuntimeException('Dữ liệu khuôn mặt đã đăng ký không hợp lệ.');
+                }
+                $savedTemplates = $this->normalizeFaceDescriptors($savedDescriptors);
+                foreach ($descriptors as $descriptor) {
+                    if ($this->faceDescriptorsMatch($descriptor, $savedTemplates)) {
+                        throw new InvalidArgumentException(
+                            'Khuôn mặt này đã được đăng ký cho một tài khoản khác.'
+                        );
+                    }
+                }
+            }
+
+            $insertStatement = $this->pdo->prepare(
+                'INSERT INTO lumicine_account_face_profiles (account_id, face_descriptor)
+                 VALUES (:account_id, :descriptor)
+                 ON DUPLICATE KEY UPDATE
+                     face_descriptor = VALUES(face_descriptor)'
+            );
+            $insertStatement->execute([
+                'account_id' => $accountId,
+                'descriptor' => json_encode($descriptors, JSON_UNESCAPED_UNICODE),
+            ]);
+        } finally {
+            $this->pdo->query("SELECT RELEASE_LOCK('lumicine_face_profile_enrollment')");
+        }
     }
 
-    public function verifyFace(int $employeeId, array $descriptor): bool
+    private function faceDescriptorsMatch(array $descriptor, array $templates): bool
+    {
+        foreach ($templates as $template) {
+            $distance = 0.0;
+            foreach ($descriptor as $index => $value) {
+                $difference = $value - $template[$index];
+                $distance += $difference * $difference;
+            }
+            if (sqrt($distance) <= 0.45) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function verifyFace(int $accountId, array $descriptor, ?int $employeeId = null): bool
     {
         $descriptor = $this->validateFaceDescriptor($descriptor);
         $statement = $this->pdo->prepare(
             'SELECT face_descriptor
              FROM ho_so_khuon_mat
              WHERE employee_id = :employee_id
+             FROM lumicine_account_face_profiles
+             WHERE account_id = :account_id
              LIMIT 1'
         );
-        $statement->execute(['employee_id' => $employeeId]);
+        $statement->execute(['account_id' => $accountId]);
         $profile = $statement->fetch();
         if ($profile === false) {
             throw new InvalidArgumentException('Báº¡n chÆ°a Ä‘Äƒng kÃ½ khuÃ´n máº·t.');
+            if ($employeeId === null) {
+                throw new InvalidArgumentException('Bạn chưa đăng ký khuôn mặt.');
+            }
+            $legacyStatement = $this->pdo->prepare(
+                'SELECT face_descriptor
+                 FROM lumicine_face_profiles
+                 WHERE employee_id = :employee_id
+                 LIMIT 1'
+            );
+            $legacyStatement->execute(['employee_id' => $employeeId]);
+            $profile = $legacyStatement->fetch();
+            if ($profile === false) {
+                throw new InvalidArgumentException('Bạn chưa đăng ký khuôn mặt.');
+            }
+            $copyStatement = $this->pdo->prepare(
+                'INSERT INTO lumicine_account_face_profiles (account_id, face_descriptor)
+                 VALUES (:account_id, :face_descriptor)
+                 ON DUPLICATE KEY UPDATE face_descriptor = VALUES(face_descriptor)'
+            );
+            $copyStatement->execute([
+                'account_id' => $accountId,
+                'face_descriptor' => $profile['face_descriptor'],
+            ]);
         }
 
         $savedDescriptor = json_decode((string) $profile['face_descriptor'], true);
@@ -2231,17 +2377,8 @@ class WorkforceModel extends BaseModel
         }
 
         $savedDescriptors = $this->normalizeFaceDescriptors($savedDescriptor);
-        $minimumDistance = INF;
-        foreach ($savedDescriptors as $savedTemplate) {
-            $distance = 0.0;
-            foreach ($descriptor as $index => $value) {
-                $difference = $value - $savedTemplate[$index];
-                $distance += $difference * $difference;
-            }
-            $minimumDistance = min($minimumDistance, sqrt($distance));
-        }
 
-        return $minimumDistance <= 0.45;
+        return $this->faceDescriptorsMatch($descriptor, $savedDescriptors);
     }
 
     public function punch(int $employeeId, string $date): array
@@ -2708,6 +2845,9 @@ class WorkforceModel extends BaseModel
                 'INSERT INTO don_nghi_phep
                  (employee_id, start_at, end_at, leave_type, reason, status)
                  VALUES (:employee_id, :start_at, :end_at, :leave_type, :reason, \'CHO_DUYET\')'
+                'INSERT INTO lumicine_leave_requests
+                 (employee_id, start_at, end_at, leave_type, reason, status, workflow_stage)
+                 VALUES (:employee_id, :start_at, :end_at, :leave_type, :reason, \'CHO_DUYET\', :workflow_stage)'
             );
             $insert->execute([
                 'employee_id' => $employeeId,
@@ -2715,6 +2855,7 @@ class WorkforceModel extends BaseModel
                 'end_at' => $endDate->format('Y-m-d H:i:s'),
                 'leave_type' => $leaveType,
                 'reason' => $reason,
+                'workflow_stage' => 'department_confirmation',
             ]);
             $requestId = (int) $this->pdo->lastInsertId();
             NotificationModel::sendToPermissionRecipients(
@@ -2724,6 +2865,10 @@ class WorkforceModel extends BaseModel
                 'CÃ³ yÃªu cáº§u nghá»‰ phÃ©p má»›i',
                 sprintf(
                     '%s Ä‘Ã£ gá»­i Ä‘Æ¡n nghá»‰ phÃ©p ngÃ y %s, tá»« %s Ä‘áº¿n %s. Tráº¡ng thÃ¡i: chá» duyá»‡t. Vui lÃ²ng kiá»ƒm tra vÃ  xá»­ lÃ½.',
+                'leave.confirm',
+                'Có yêu cầu nghỉ phép cần trưởng phòng xác nhận',
+                sprintf(
+                    '%s đã gửi đơn nghỉ phép ngày %s, từ %s đến %s. Trạng thái: chờ trưởng phòng xác nhận.',
                     (string) $employee['full_name'],
                     $startDate->format('d/m/Y'),
                     $startDate->format('H:i'),

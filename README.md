@@ -33,6 +33,12 @@ LumiCine/
 └── package.json
 ```
 
+## Trợ lý AI
+
+Người có quyền `ai.chat.use` có thể trò chuyện với Gemini tại `index.php?action=ai-dashboard`. Người dùng cần đồng ý trước khi câu hỏi được gửi đi; nội dung hội thoại chỉ giữ trên trang hiện tại và nhật ký lưu mã băm câu hỏi, không lưu nguyên văn. Không nhập dữ liệu cá nhân hoặc nhạy cảm. Chatbot không truy cập hồ sơ HRM; phân tích tổng hợp vẫn yêu cầu quyền và consent riêng.
+
+Đặt `GEMINI_API_KEY` trong môi trường chạy PHP để bật trả lời từ Gemini. Nếu chưa cấu hình, API trả trạng thái lỗi nhà cung cấp thay vì giả lập câu trả lời.
+
 ## Cấu hình database hiện có
 
 Ứng dụng mặc định kết nối MySQL `data_employments` trên `localhost:3306` bằng user `root` không mật khẩu, phù hợp cấu hình Laragon hiện tại. Có thể cấu hình lại bằng các biến môi trường `LUMICINE_DB_NAME`, `LUMICINE_DB_HOST`, `LUMICINE_DB_PORT`, `LUMICINE_DB_USERNAME` và `LUMICINE_DB_PASSWORD`. PHP cần bật extension `PDO_MYSQL`.
@@ -61,6 +67,8 @@ Get-Content -Raw .\database\migrations\2026-12-01-enforce-rbac.sql |
 Get-Content -Raw .\database\migrations\2026-12-02-align-rbac-workflows.sql |
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 Get-Content -Raw .\database\migrations\2026-12-04-expand-notification-center.sql |
+    & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
+Get-Content -Raw .\database\migrations\2026-12-08-repair-notification-url.sql |
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 Get-Content -Raw .\database\migrations\2026-12-07-add-employee-account-profile-fields.sql |
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
@@ -102,7 +110,7 @@ Sau khi cập nhật `employee_code`, đăng xuất và đăng nhập lại đ�
 
 ## Trung tâm thông báo
 
-Thông báo được lưu theo `lumicine_users.id` trong bảng `lumicine_notifications`; không dùng `nhan_vien.id` làm ID người nhận. Migration ngày 04/12/2026 bổ sung URL nghiệp vụ, tham chiếu bản ghi và index lọc cho bảng thông báo hiện có, đồng thời cấp `notifications.self` cho các role đã khai báo. Chạy migration này sau khi đã tạo bảng thông báo và hoàn tất các migration RBAC.
+Thông báo được lưu theo `lumicine_users.id` trong bảng `lumicine_notifications`; không dùng `nhan_vien.id` làm ID người nhận. Migration ngày 04/12/2026 bổ sung URL nghiệp vụ, tham chiếu bản ghi và index lọc cho bảng thông báo hiện có, đồng thời cấp `notifications.self` cho các role đã khai báo. Chạy migration này sau khi đã tạo bảng thông báo và hoàn tất các migration RBAC; migration có thể chạy lại an toàn. Migration `2026-12-08-repair-notification-url.sql` chỉ bổ sung riêng cột `url` khi thiếu, dùng để sửa database nếu cần khôi phục cột đó mà không chạy lại các phần còn lại.
 
 Chuông tải tổng số thông báo chưa đọc từ API mỗi 12 giây và lấy tối đa 5 bản tin khi mở. Trang `index.php?action=notifications` hỗ trợ lọc loại/trạng thái, tìm kiếm, phân trang, đánh dấu đã đọc và xóa. Các thao tác ghi dùng CSRF hiện có và chỉ truy vấn bản ghi thuộc tài khoản đang đăng nhập. Phân ca thủ công/tự động và thay đổi trạng thái tăng ca tạo thông báo trong luồng transaction tương ứng; lỗi ghi thông báo được ghi server log, không biến thao tác nghiệp vụ thành thất bại.
 
@@ -111,9 +119,10 @@ Kiểm tra trên localhost sau khi chạy migration và đăng nhập bằng hai
 1. Phân ca thủ công hoặc xác nhận lịch tự động: chỉ tài khoản nhân viên được phân ca nhận một thông báo có ngày, giờ và liên kết lịch.
 2. Tạo ca thất bại (ví dụ ca trùng hoặc nhân viên không hợp lệ): không có thông báo mới.
 3. Gửi đơn tăng ca: người có quyền `overtime.receive` trong phạm vi nhân viên nhận thông báo chờ xử lý; chuyển bước sẽ thông báo người có quyền ở bước kế tiếp.
-4. Duyệt/từ chối đến bước cuối: nhân viên gửi đơn nhận thông báo kết quả.
-5. Nhấn chuông, mở một thông báo, đánh dấu tất cả đã đọc và xóa một thông báo: badge/danh sách cập nhật; thao tác tải lại hoặc polling không phát sinh bản tin mới.
-6. Đăng nhập bằng tài khoản thứ hai: danh sách và badge chỉ phản ánh thông báo của tài khoản đó; thử gửi API ID thông báo thuộc tài khoản khác phải trả 404.
+4. Gửi đơn nghỉ phép mới: trưởng phòng thuộc phạm vi phòng ban của nhân viên nhận thông báo để xác nhận; sau đó đơn chuyển đến bước phê duyệt cuối.
+5. Duyệt/từ chối đến bước cuối: nhân viên gửi đơn nhận thông báo kết quả.
+6. Nhấn chuông, mở một thông báo, đánh dấu tất cả đã đọc và xóa một thông báo: badge/danh sách cập nhật; thao tác tải lại hoặc polling không phát sinh bản tin mới.
+7. Đăng nhập bằng tài khoản thứ hai: danh sách và badge chỉ phản ánh thông báo của tài khoản đó; thử gửi API ID thông báo thuộc tài khoản khác phải trả 404.
 
 ## RBAC và kiểm tra API
 
@@ -131,13 +140,15 @@ Ma trận nghiệp vụ được thực thi bằng permission kết hợp phạm
 | Quản lý phòng ban | Quản lý | Không | Chỉ xem | Chỉ xem | Quản lý | Chỉ xem |
 | Phân ca | Toàn công ty | Không | Phòng mình | Phòng/khối được giao | Toàn công ty | Không |
 | Chấm công | Xem/quản lý | Chỉ xem | Phòng mình | Phòng/khối được giao | Toàn công ty | Báo cáo |
-| Nghỉ phép | Tiếp nhận | Không | Xác nhận | Phê duyệt nếu được cấp quyền | Phê duyệt | Không |
+| Nghỉ phép | Không nhận đơn mới ở bước đầu | Không | Xác nhận trong phòng mình | Phê duyệt nếu được cấp quyền | Phê duyệt cuối | Không |
 | Tăng ca | Tiếp nhận | Tính tiền | Xác nhận | Phê duyệt nếu được cấp quyền | Phê duyệt | Không |
 | Bảng lương | Dữ liệu nhân sự | Quản lý/tính | Không | Chỉ xem nếu được cấp quyền | Xem/phê duyệt | Báo cáo |
 | Tuyển dụng | Quản lý | Không | Đề xuất | Xem xét trong phạm vi | Phê duyệt | Giám sát |
 | Báo cáo | Nhân sự | Tài chính | Phòng mình | Khối được giao | Toàn công ty | Tổng hợp |
 
 Trưởng phòng mặc định theo phòng mình; phó phòng mặc định chỉ xem và cần được cấp riêng `shift.assign` để phân ca. Phó giám đốc có quyền quản lý nhân viên và phân ca nhưng luôn bị giới hạn vào phạm vi phòng/khối được giao; xem chấm công bị giới hạn cùng phạm vi, còn quyền phê duyệt nghỉ/tăng ca hoặc xem lương cần permission cấp riêng. HR và giám đốc có phạm vi công ty. Chủ tịch chỉ xem báo cáo/giám sát, không có quyền xem dữ liệu chấm công gốc hoặc duyệt nghỉ/tăng ca. Kế toán quản lý/tính bảng lương nhưng không khóa bảng lương hoặc sửa dữ liệu chấm công gốc. Một quyền `deny` theo người dùng luôn ghi đè quyền được cấp bởi role.
+
+Đơn nghỉ phép mới bắt đầu trực tiếp ở bước trưởng phòng xác nhận (`department_confirmation`), rồi chuyển đến bước phê duyệt cuối. Các đơn đã gửi trước khi thay đổi và còn ở bước `hr_intake` không bị tự động đổi trạng thái.
 
 Quản lý phạm vi dùng API `management-scopes`; cấp hoặc từ chối quyền bổ sung dùng `user-permissions` (cần `scopes.manage` hoặc `permissions.manage` tương ứng). Không cấp quyền sửa `lumicine_user_roles`/`lumicine_user_permissions` cho tài khoản ngoài quản trị được ủy quyền.
 
@@ -166,7 +177,21 @@ php tests\SchedulePlanningEngineTest.php
 
 Các test này xác nhận ma trận của chín role, kết quả HTTP `200`/`403`, quyền grant/deny, giới hạn resource theo employee/department scope và dữ liệu trả về. `RbacMultiRoleTest.php` kiểm tra hợp đồng migration, tổng hợp role/quyền và giao diện chọn nhiều role. Test API dùng test double nên không thay thế integration test với MySQL đã chạy migrations.
 
-`tests/RbacSalaryLockMySqlIntegrationTest.php` chạy API, `AuthorizationModel` và `HrmModulesModel` thật trên MySQL 8.4.3 tại `127.0.0.1:33306`, dùng database riêng `lumicine_rbac_salary_test`. Test áp dụng migration nhiều role và kiểm tra unique cặp, bỏ unique riêng, backfill/giữ role hiện có, tổng hợp quyền nhưng không nới scope, cùng với chặn tự khóa, transaction đã commit, `SELECT ... FOR UPDATE` và các request khóa đồng thời. Runner yêu cầu `LUMICINE_TEST_MYSQL_CONFIRM=YES` và xác minh datadir; chỉ đặt `LUMICINE_TEST_MYSQL_RESET=YES` với MySQL test cô lập có thể xóa vì tùy chọn này tạo lại database test được chỉ định.
+`tests/RbacSalaryLockMySqlIntegrationTest.php` chạy API, `AuthorizationModel` và `HrmModulesModel` thật trên MySQL test cô lập được chọn bằng biến môi trường. Test áp dụng migration nhiều role và kiểm tra unique cặp, bỏ unique riêng, backfill/giữ role hiện có, tổng hợp quyền nhưng không nới scope, cùng với chặn tự khóa, chặn chỉnh sửa/xóa/mở khóa trái phép, transaction đã commit, `SELECT ... FOR UPDATE` và các request khóa đồng thời. Runner yêu cầu `LUMICINE_TEST_MYSQL_CONFIRM=YES` và xác minh database test khác database ứng dụng; `LUMICINE_TEST_MYSQL_RESET=YES` chỉ được dùng để tạo lại database test đã xác nhận.
+
+Chạy salary-lock integration trên MySQL test cô lập:
+
+```powershell
+$env:LUMICINE_TEST_MYSQL_CONFIRM="YES"
+$env:LUMICINE_TEST_MYSQL_HOST="127.0.0.1"
+$env:LUMICINE_TEST_MYSQL_PORT="3306"
+$env:LUMICINE_TEST_MYSQL_DATABASE="lumicine_rbac_salary_test"
+$env:LUMICINE_TEST_MYSQL_USERNAME="root"
+$env:LUMICINE_TEST_MYSQL_PASSWORD=""
+php tests\RbacSalaryLockMySqlIntegrationTest.php
+```
+
+Database test bắt buộc có tên chứa `_test`/`test_` và phải khác `LUMICINE_DB_NAME` hoặc database ứng dụng mặc định. Test không dùng `LUMICINE_DB_*` của ứng dụng; quá trình con của test được ánh xạ sang database test đã xác nhận.
 
 API lương và báo cáo được tách quyền:
 

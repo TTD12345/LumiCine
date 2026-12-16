@@ -92,6 +92,7 @@ $attendanceSummary = !$hasPermission('attendance.self.view')
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="assets/css/employee.css?v=<?= (int) filemtime(__DIR__ . '/../assets/css/employee.css') ?>" rel="stylesheet">
+    <link href="assets/css/ai-chatbox.css?v=20261213" rel="stylesheet">
     <?php if ($isOvertime || $isLeave): ?><link href="assets/css/overtime.css" rel="stylesheet"><?php endif; ?>
 </head>
 <body>
@@ -142,7 +143,7 @@ $attendanceSummary = !$hasPermission('attendance.self.view')
                 </section>
             <?php elseif ($isLeave): ?>
                 <section class="overtime-card" id="leave" aria-labelledby="leave-title">
-                    <div class="overtime-heading"><div><h2 id="leave-title">Đăng ký nghỉ phép</h2><p>Gửi thời gian và lý do nghỉ để quản trị viên xem xét.</p></div><?php if ($canSubmitLeave): ?><button class="overtime-button overtime-button-primary" type="button" id="leave-open-form"><i class="bi bi-plus-lg"></i> Tạo đơn nghỉ phép</button><?php endif; ?></div>
+                    <div class="overtime-heading"><div><h2 id="leave-title">Đăng ký nghỉ phép</h2><p>Gửi thời gian và lý do nghỉ để trưởng phòng của bạn xác nhận.</p></div><?php if ($canSubmitLeave): ?><button class="overtime-button overtime-button-primary" type="button" id="leave-open-form"><i class="bi bi-plus-lg"></i> Tạo đơn nghỉ phép</button><?php endif; ?></div>
                     <p class="overtime-note">Chỉ được hủy đơn khi đơn vẫn đang chờ duyệt.</p>
                     <div class="overtime-feedback" id="leave-feedback" role="status" aria-live="polite"></div>
                     <div class="overtime-table-wrap"><table class="overtime-table"><thead><tr><th>Thời gian nghỉ</th><th>Loại nghỉ</th><th>Lý do</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="employee-leave-rows"><tr><td colspan="5">Đang tải đơn nghỉ phép...</td></tr></tbody></table></div>
@@ -277,6 +278,7 @@ $attendanceSummary = !$hasPermission('attendance.self.view')
 </dialog>
 <?php endif; ?>
 <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
+<?php require PATH_VIEW . 'ai_chat_widget.php'; ?>
 <script>window.lumiCinePermissions = <?= json_encode(array_values($permissionCodes), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <?php require PATH_VIEW . 'api-config.php'; ?>
 <script src="assets/js/employee-section.js" defer></script>

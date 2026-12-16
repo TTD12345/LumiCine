@@ -407,8 +407,8 @@
             }
         } catch (error) {
             faceReadyFrames = 0;
-            setFaceFeedback('no-face', 'Chấm công chưa thành công. Đóng cửa sổ và mở lại để thử lại.');
-            notify(error instanceof Error ? error.message : 'Không thể ghi nhận chấm công.', true);
+            setFaceFeedback('no-face', 'Sai khuôn mặt. Đóng cửa sổ và mở lại để thử lại.');
+            notify(error instanceof Error ? error.message : 'Sai khuôn mặt.', true);
         } finally {
             isLoading = false;
             renderAttendance();

@@ -16,11 +16,14 @@ spl_autoload_register(function ($class) {
 
     $fileModel = __DIR__ . '/models/' . $fileName;
     $fileController = __DIR__ . '/controllers/' . $fileName;
+    $fileService = __DIR__ . '/services/' . $fileName;
 
     if (is_readable($fileModel)) {
         require_once $fileModel;
     } elseif (is_readable($fileController)) {
         require_once $fileController;
+    } elseif (is_readable($fileService)) {
+        require_once $fileService;
     }
 });
 

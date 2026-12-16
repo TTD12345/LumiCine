@@ -5,8 +5,6 @@ if (!defined('APP_BOOTSTRAPPED')) {
 }
 
 $escape = static fn ($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
-$isEmployee = ($currentUser['role'] ?? '') === 'employee';
-$homeUrl = $isEmployee ? 'index.php?action=dashboard' : 'index.php?action=admin-overview';
 ?>
 <!DOCTYPE html>
 <html lang="vi">
@@ -19,6 +17,7 @@ $homeUrl = $isEmployee ? 'index.php?action=dashboard' : 'index.php?action=admin-
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="assets/css/employee.css?v=<?= (int) filemtime(__DIR__ . '/../assets/css/employee.css') ?>" rel="stylesheet">
     <link href="assets/css/notifications.css?v=<?= (int) filemtime(__DIR__ . '/../assets/css/notifications.css') ?>" rel="stylesheet">
+    <link href="assets/css/ai-chatbox.css?v=20261213" rel="stylesheet">
 </head>
 <body class="notifications-page">
 <main class="employee-main">
@@ -92,6 +91,7 @@ $homeUrl = $isEmployee ? 'index.php?action=dashboard' : 'index.php?action=admin-
     </form>
 </dialog>
 <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
+<?php require PATH_VIEW . 'ai_chat_widget.php'; ?>
 <?php require PATH_VIEW . 'api-config.php'; ?>
 <script src="assets/js/notification-badge.js?v=20261205" defer></script>
 <script src="assets/js/notifications.js?v=20261204" defer></script>

@@ -24,6 +24,7 @@ $canShowNotifications = $hasPermission('notifications.self');
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="assets/css/employee.css" rel="stylesheet">
+    <link href="assets/css/ai-chatbox.css?v=20261213" rel="stylesheet">
 </head>
 <body>
 <div class="employee-app">
@@ -196,6 +197,7 @@ $canShowNotifications = $hasPermission('notifications.self');
     </div>
 </dialog>
 <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
+<?php require PATH_VIEW . 'ai_chat_widget.php'; ?>
 <?php require PATH_VIEW . 'api-config.php'; ?>
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
 <script src="assets/js/employee-attendance.js" defer></script>
