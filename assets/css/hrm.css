@@ -457,6 +457,117 @@ h1, h2, p { margin-top: 0; }
 #employee-management-feedback[data-state="error"], #department-management-feedback[data-state="error"] { color: #b54747; }
 #employee-management-feedback[data-state="success"], #department-management-feedback[data-state="success"] { color: #256c4a; }
 .workforce-dialog { width: min(590px, calc(100% - 28px)); }
+#recruitment-dialog {
+    width: min(680px, calc(100% - 28px));
+    max-height: min(88vh, 760px);
+    overflow: auto;
+    border: 1px solid #e1e9f1;
+    border-radius: 16px;
+    background: #fff;
+    padding: 0;
+    color: var(--ink);
+    box-shadow: 0 24px 70px #17345130;
+}
+#recruitment-dialog::backdrop { background: #142a4175; backdrop-filter: blur(3px); }
+#recruitment-form {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    padding: 26px;
+}
+#recruitment-form > header {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    border-bottom: 1px solid #edf1f5;
+    padding-bottom: 18px;
+}
+#recruitment-form > header > div { min-width: 0; }
+#recruitment-form .page-kicker { margin-bottom: 8px; }
+#recruitment-form > header h2 {
+    margin: 0 0 7px;
+    color: #29435e;
+    font-family: Manrope, sans-serif;
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.35;
+}
+#recruitment-form > header p {
+    max-width: 500px;
+    margin: 0;
+    color: #7d8da0;
+    font-size: 11px;
+    line-height: 1.65;
+}
+#recruitment-form .dialog-close {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+    place-items: center;
+    border: 1px solid #e3eaf1;
+    border-radius: 9px;
+    background: #fff;
+    color: #6d8196;
+    transition: background .16s ease, color .16s ease, border-color .16s ease;
+}
+#recruitment-form .dialog-close:hover {
+    border-color: #cbd9e7;
+    background: #f5f9fd;
+    color: var(--blue);
+}
+#recruitment-form .dialog-field {
+    display: grid;
+    min-width: 0;
+    gap: 7px;
+    color: #526a82;
+    font-size: 11px;
+    font-weight: 600;
+}
+#recruitment-form .dialog-field:nth-of-type(4) { grid-column: 1 / -1; }
+#recruitment-form .dialog-field input,
+#recruitment-form .dialog-field select,
+#recruitment-form .dialog-field textarea {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    border: 1px solid #dfe7ef;
+    border-radius: 9px;
+    outline: 0;
+    background: #fff;
+    padding: 10px 12px;
+    color: #344c65;
+    font: inherit;
+    font-weight: 400;
+    transition: border-color .16s ease, box-shadow .16s ease;
+}
+#recruitment-form .dialog-field textarea {
+    min-height: 112px;
+    resize: vertical;
+    line-height: 1.6;
+}
+#recruitment-form .dialog-field input:focus,
+#recruitment-form .dialog-field select:focus,
+#recruitment-form .dialog-field textarea:focus {
+    border-color: #80add8;
+    box-shadow: 0 0 0 3px #3583c414;
+}
+#recruitment-form .workforce-dialog-feedback {
+    grid-column: 1 / -1;
+    min-height: 16px;
+    font-size: 10px;
+}
+#recruitment-form .dialog-actions {
+    display: flex;
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    gap: 9px;
+    border-top: 1px solid #edf1f5;
+    padding-top: 16px;
+}
+#recruitment-form .dialog-actions .button { min-height: 40px; padding: 0 17px; font-size: 11px; }
 .workforce-form .dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; border-bottom: 1px solid #edf1f5; padding-bottom: 13px; }
 .workforce-form .dialog-heading h2 { margin: 0 0 5px; color: #29435e; font-family: Manrope, sans-serif; font-size: 16px; font-weight: 800; }
 .workforce-form .dialog-heading p { max-width: 440px; margin: 0; color: #8492a2; font-size: 9px; line-height: 1.6; }
@@ -638,6 +749,14 @@ h1, h2, p { margin-top: 0; }
     .detail-modal .modal-body { padding: 15px; }
     .detail-log-table th, .detail-log-table td { padding: 7px 4px; font-size: 7px; }
     .page-footer { font-size: 7px; }
+}
+
+@media (max-width: 640px) {
+    #recruitment-dialog { width: calc(100% - 20px); max-height: 90vh; }
+    #recruitment-form { grid-template-columns: minmax(0, 1fr); gap: 13px; padding: 19px; }
+    #recruitment-form > header { gap: 12px; padding-bottom: 15px; }
+    #recruitment-form > header h2 { font-size: 18px; }
+    #recruitment-form .dialog-field:nth-of-type(4) { grid-column: auto; }
 }
 
 @media print {

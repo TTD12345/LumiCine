@@ -43,7 +43,7 @@ class WorkforceModel extends BaseModel
         );
         $statement->execute(['user_id' => $userId]);
 
-        return $statement->fetchAll();
+        return NotificationModel::normalizeForDisplay($statement->fetchAll());
     }
 
     public function searchNotifications(
@@ -134,7 +134,7 @@ class WorkforceModel extends BaseModel
         $statement->execute($parameters);
 
         return [
-            'notifications' => $statement->fetchAll(),
+            'notifications' => NotificationModel::normalizeForDisplay($statement->fetchAll()),
             'total' => $total,
             'page' => $page,
             'perPage' => $perPage,
@@ -1950,8 +1950,8 @@ class WorkforceModel extends BaseModel
                     NotificationModel::sendToEmployee(
                         $this->pdo,
                         (int) $previousAssignment['employee_id'],
-                        'Lá»‹ch lÃ m viá»‡c Ä‘Ã£ thay Ä‘á»•i',
-                        'Ca lÃ m viá»‡c ngÃ y ' . $previousDate . ' Ä‘Ã£ Ä‘Æ°á»£c quáº£n lÃ½ Ä‘iá»u chá»‰nh.',
+                        'Lịch làm việc đã thay đổi',
+                        'Ca làm việc ngày ' . $previousDate . ' đã được quản lý điều chỉnh.',
                         'schedule_updated',
                         '?action=schedule&date=' . (string) $previousAssignment['work_date'] . '#schedule',
                         'schedule',
@@ -1959,9 +1959,9 @@ class WorkforceModel extends BaseModel
                     );
                 }
                 $dateLabel = (new DateTimeImmutable($date))->format('d/m/Y');
-                $title = $isNewAssignment ? 'Báº¡n Ä‘Æ°á»£c phÃ¢n ca lÃ m viá»‡c' : 'Lá»‹ch lÃ m viá»‡c Ä‘Ã£ cáº­p nháº­t';
+                $title = $isNewAssignment ? 'Bạn được phân ca làm việc' : 'Lịch làm việc đã cập nhật';
                 $message = sprintf(
-                    'Ca %s ngÃ y %s, %s - %s táº¡i %s.',
+                    'Ca %s ngày %s, %s - %s tại %s.',
                     $shiftName,
                     $dateLabel,
                     substr($start, 0, 5),
@@ -2035,10 +2035,10 @@ class WorkforceModel extends BaseModel
             NotificationModel::sendToEmployee(
                 $this->pdo,
                 (int) $assignmentRow['employee_id'],
-                'Ca lÃ m viá»‡c Ä‘Ã£ bá»‹ há»§y',
-                'Ca lÃ m viá»‡c ngÃ y '
+                'Ca làm việc đã bị hủy',
+                'Ca làm việc ngày '
                     . (new DateTimeImmutable((string) $assignmentRow['work_date']))->format('d/m/Y')
-                    . ' Ä‘Ã£ Ä‘Æ°á»£c quáº£n lÃ½ há»§y.',
+                    . ' đã được quản lý hủy.',
                 'schedule_cancelled',
                 '?action=schedule&date=' . (string) $assignmentRow['work_date'] . '#schedule',
                 'schedule',
@@ -2647,9 +2647,9 @@ class WorkforceModel extends BaseModel
                 $this->pdo,
                 $employeeId,
                 'overtime.receive',
-                'CÃ³ yÃªu cáº§u tÄƒng ca má»›i',
+                'Có yêu cầu tăng ca mới',
                 sprintf(
-                    '%s Ä‘Ã£ gá»­i yÃªu cáº§u tÄƒng ca ngÃ y %s, tá»« %s Ä‘áº¿n %s. Tráº¡ng thÃ¡i: chá» duyá»‡t. Vui lÃ²ng kiá»ƒm tra vÃ  xá»­ lÃ½.',
+                    '%s đã gửi yêu cầu tăng ca ngày %s, từ %s đến %s. Trạng thái: chờ duyệt. Vui lòng kiểm tra và xử lý.',
                     (string) $employee['full_name'],
                     $startDate->format('d/m/Y'),
                     $startDate->format('H:i'),
@@ -2898,9 +2898,9 @@ class WorkforceModel extends BaseModel
                         $this->pdo,
                         (int) $request['employee_id'],
                         $nextPermission,
-                        'YÃªu cáº§u nghá»‰ phÃ©p cáº§n Ä‘Æ°á»£c xá»­ lÃ½',
+                        'Yêu cầu nghỉ phép cần được xử lý',
                         sprintf(
-                            '%s Ä‘Ã£ gá»­i Ä‘Æ¡n nghá»‰ phÃ©p ngÃ y %s, tá»« %s Ä‘áº¿n %s. Tráº¡ng thÃ¡i: chá» duyá»‡t. Vui lÃ²ng kiá»ƒm tra vÃ  xá»­ lÃ½.',
+                            '%s đã gửi đơn nghỉ phép ngày %s, từ %s đến %s. Trạng thái: chờ duyệt. Vui lòng kiểm tra và xử lý.',
                             (string) $request['employee_name'],
                             $startAt->format('d/m/Y'),
                             $startAt->format('H:i'),
@@ -2919,9 +2919,9 @@ class WorkforceModel extends BaseModel
                 NotificationModel::sendToEmployee(
                     $this->pdo,
                     (int) $request['employee_id'],
-                    $approved ? 'ÄÆ¡n nghá»‰ phÃ©p Ä‘Ã£ Ä‘Æ°á»£c duyá»‡t' : 'ÄÆ¡n nghá»‰ phÃ©p bá»‹ tá»« chá»‘i',
-                    'ÄÆ¡n nghá»‰ phÃ©p báº¯t Ä‘áº§u lÃºc ' . $start . ' Ä‘Ã£ '
-                        . ($approved ? 'Ä‘Æ°á»£c duyá»‡t.' : 'bá»‹ tá»« chá»‘i.'),
+                    $approved ? 'Đơn nghỉ phép đã được duyệt' : 'Đơn nghỉ phép bị từ chối',
+                    'Đơn nghỉ phép bắt đầu lúc ' . $start . ' đã '
+                        . ($approved ? 'được duyệt.' : 'bị từ chối.'),
                     $approved ? 'leave_approved' : 'leave_rejected',
                     '?action=requests',
                     'leave',
@@ -3083,9 +3083,9 @@ class WorkforceModel extends BaseModel
                         $this->pdo,
                         $notificationEmployeeId,
                         $nextPermission,
-                        'YÃªu cáº§u tÄƒng ca cáº§n Ä‘Æ°á»£c xá»­ lÃ½',
+                        'Yêu cầu tăng ca cần được xử lý',
                         sprintf(
-                            '%s Ä‘Ã£ gá»­i yÃªu cáº§u tÄƒng ca ngÃ y %s, tá»« %s Ä‘áº¿n %s. Tráº¡ng thÃ¡i: chá» duyá»‡t. Vui lÃ²ng kiá»ƒm tra vÃ  xá»­ lÃ½.',
+                            '%s đã gửi yêu cầu tăng ca ngày %s, từ %s đến %s. Trạng thái: chờ duyệt. Vui lòng kiểm tra và xử lý.',
                             (string) $request['employee_name'],
                             $startAt->format('d/m/Y'),
                             $startAt->format('H:i'),
@@ -3104,9 +3104,9 @@ class WorkforceModel extends BaseModel
                 NotificationModel::sendToEmployee(
                     $this->pdo,
                     $notificationEmployeeId,
-                    $approved ? 'ÄÆ¡n tÄƒng ca Ä‘Ã£ Ä‘Æ°á»£c duyá»‡t' : 'ÄÆ¡n tÄƒng ca bá»‹ tá»« chá»‘i',
-                    'ÄÆ¡n tÄƒng ca báº¯t Ä‘áº§u lÃºc ' . $start . ' Ä‘Ã£ '
-                        . ($approved ? 'Ä‘Æ°á»£c duyá»‡t.' : 'bá»‹ tá»« chá»‘i.'),
+                    $approved ? 'Đơn tăng ca đã được duyệt' : 'Đơn tăng ca bị từ chối',
+                    'Đơn tăng ca bắt đầu lúc ' . $start . ' đã '
+                        . ($approved ? 'được duyệt.' : 'bị từ chối.'),
                     $approved ? 'overtime_approved' : 'overtime_rejected',
                     '?action=requests',
                     'overtime',

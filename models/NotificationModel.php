@@ -2,6 +2,91 @@
 
 class NotificationModel
 {
+    public static function normalizeForDisplay(array $notifications): array
+    {
+        foreach ($notifications as &$notification) {
+            if (!is_array($notification)) {
+                continue;
+            }
+            foreach (['title', 'message'] as $field) {
+                if (isset($notification[$field]) && is_string($notification[$field])) {
+                    $notification[$field] = self::repairLegacyMojibake($notification[$field]);
+                }
+            }
+        }
+        unset($notification);
+
+        return $notifications;
+    }
+
+    private static function repairLegacyMojibake(string $text): string
+    {
+        if (preg_match('/(?:Ã|á[»º]|Ä|Æ|Â)/u', $text) !== 1) {
+            return $text;
+        }
+
+        $parts = preg_split('/([ \t\r\n]+)/', $text, -1, PREG_SPLIT_DELIM_CAPTURE);
+        if ($parts === false) {
+            return $text;
+        }
+
+        foreach ($parts as &$part) {
+            if (preg_match('/(?:Ã|á[»º]|Ä|Æ|Â)/u', $part) !== 1) {
+                continue;
+            }
+
+            $legacyCharacters = [
+                '€' => '80',
+                '‚' => '82',
+                'ƒ' => '83',
+                '„' => '84',
+                '…' => '85',
+                '†' => '86',
+                '‡' => '87',
+                'ˆ' => '88',
+                '‰' => '89',
+                'Š' => '8A',
+                '‹' => '8B',
+                'Œ' => '8C',
+                'Ž' => '8E',
+                '‘' => '91',
+                '’' => '92',
+                '“' => '93',
+                '”' => '94',
+                '•' => '95',
+                '–' => '96',
+                '—' => '97',
+                '˜' => '98',
+                '™' => '99',
+                'š' => '9A',
+                '›' => '9B',
+                'œ' => '9C',
+                'ž' => '9E',
+                'Ÿ' => '9F',
+            ];
+            $legacyBytes = [];
+            foreach ($legacyCharacters as $character => $byte) {
+                $placeholder = 'LUMICINECP1252BYTE' . $byte;
+                $part = str_replace($character, $placeholder, $part);
+                $legacyBytes[$placeholder] = chr(hexdec($byte));
+            }
+            if (preg_match('/[^\x00-\xFF]/u', $part) === 1) {
+                continue;
+            }
+
+            $decoded = iconv('UTF-8', 'ISO-8859-1', $part);
+            if ($decoded !== false) {
+                $decoded = strtr($decoded, $legacyBytes);
+                if (preg_match('//u', $decoded) === 1) {
+                    $part = $decoded;
+                }
+            }
+        }
+        unset($part);
+
+        return implode('', $parts);
+    }
+
     public static function sendToEmployee(
         PDO $pdo,
         int $employeeId,
