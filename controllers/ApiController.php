@@ -453,7 +453,13 @@ class ApiController
                 if ($operation !== 'save') {
                     throw new InvalidArgumentException('Thao tác phòng ban không hợp lệ.');
                 }
-                $this->requireCompanyScope($scope);
+                if ($isChairman) {
+                    if (empty($scope['company'])) {
+                        $this->respond(['error' => 'Chức năng này yêu cầu phạm vi toàn công ty.'], 403);
+                    }
+                } else {
+                    $this->requireCompanyScope($scope);
+                }
 
                 $this->respond(['id' => $workforce->saveDepartment($payload)], 201);
             }
@@ -471,6 +477,97 @@ class ApiController
                 $this->respond([
                     'error' => 'Thay đổi liên kết tài khoản phải được lập thành đề xuất và Giám đốc phê duyệt.',
                 ], 403);
+            }
+            if ($resource === 'role-change-proposals') {
+                $proposals = new RoleChangeProposalModel();
+                $userId = (int) $user['id'];
+                if ($method === 'GET') {
+                    $isDirector = $proposals->isDirector($userId);
+                    $isChairman = $proposals->isChairman($userId);
+                    if ($isDirector) {
+                        $this->requirePermission($userId, 'role_changes.approve');
+                    } elseif ($isChairman) {
+                        $this->requirePermission($userId, 'role_changes.approve_chairman');
+                    } else {
+                        $this->requirePermission($userId, 'role_changes.propose');
+                        $proposals->requireHr($userId);
+                    }
+                    if ($isChairman) {
+                        if (empty($scope['company'])) {
+                            $this->respond(['error' => 'Chức năng này yêu cầu phạm vi toàn công ty.'], 403);
+                        }
+                    } else {
+                        $this->requireCompanyScope($scope);
+                    }
+                    $this->respond([
+                        'proposals' => $proposals->listForUser(
+                            $userId,
+                            $isDirector || $isChairman
+                        ),
+                    ]);
+                }
+
+                $payload = $this->readPayload();
+                $operation = $payload['operation'] ?? null;
+                if (in_array($operation, ['save_draft', 'submit', 'cancel'], true)) {
+                    $this->requirePermission($userId, 'role_changes.propose');
+                    $proposals->requireHr($userId);
+                    $this->requireCompanyScope($scope);
+                    if ($operation === 'cancel') {
+                        $proposalId = filter_var(
+                            $payload['proposalId'] ?? null,
+                            FILTER_VALIDATE_INT
+                        );
+                        if (!$proposalId || $proposalId < 1) {
+                            throw new InvalidArgumentException('Đề xuất vai trò không hợp lệ.');
+                        }
+                        $proposals->cancelProposal((int) $proposalId, $userId);
+                        $this->respond(['success' => true]);
+                    }
+                    $this->respond([
+                        'proposal' => $proposals->saveProposal(
+                            $payload,
+                            $userId,
+                            $operation === 'submit'
+                        ),
+                    ], $operation === 'submit' ? 201 : 200);
+                }
+
+                if (in_array($operation, ['approve', 'reject'], true)) {
+                    if (!$this->hasAnyPermission($authorization, $userId, [
+                        'role_changes.approve',
+                        'role_changes.approve_chairman',
+                    ])) {
+                        $this->respond(['error' => 'Bạn không có quyền xử lý đề xuất vai trò.'], 403);
+                    }
+                    if ($proposals->isChairman($userId)) {
+                        if (empty($scope['company'])) {
+                            $this->respond(['error' => 'Chức năng này yêu cầu phạm vi toàn công ty.'], 403);
+                        }
+                    } else {
+                        $this->requireCompanyScope($scope);
+                    }
+                    $proposalId = filter_var(
+                        $payload['proposalId'] ?? null,
+                        FILTER_VALIDATE_INT
+                    );
+                    $note = $payload['decisionNote'] ?? null;
+                    if (
+                        !$proposalId || $proposalId < 1
+                        || ($note !== null && !is_string($note))
+                    ) {
+                        throw new InvalidArgumentException('Thông tin xử lý đề xuất vai trò không hợp lệ.');
+                    }
+                    $proposals->reviewProposal(
+                        (int) $proposalId,
+                        $userId,
+                        $operation === 'approve',
+                        $note
+                    );
+                    $this->respond(['success' => true]);
+                }
+
+                throw new InvalidArgumentException('Thao tác đề xuất vai trò không hợp lệ.');
             }
             if ($resource === 'employee-account-proposals') {
                 $proposals = new AccountProposalModel();

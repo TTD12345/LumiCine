@@ -19,6 +19,17 @@
     const feedback = document.getElementById('employee-account-dialog-feedback');
     const pageFeedback = document.getElementById('employee-accounts-feedback');
     const proposalsFeedback = document.getElementById('account-proposals-feedback');
+    const roleChangeDialog = document.getElementById('role-change-dialog');
+    const roleChangeForm = document.getElementById('role-change-form');
+    const roleChangeTargetId = document.getElementById('role-change-target-id');
+    const roleChangeTargetLabel = document.getElementById('role-change-target-label');
+    const roleChangeScopeRole = document.getElementById('role-change-scope-role');
+    const roleChangeFeedback = document.getElementById('role-change-feedback');
+    const roleChangeRoleCheckboxes = roleChangeForm
+        ? Array.from(roleChangeForm.querySelectorAll('[data-role-change-role]'))
+        : [];
+    const roleChangeProposalsTable = document.getElementById('role-change-proposals-table');
+    const roleChangeProposalsFeedback = document.getElementById('role-change-proposals-feedback');
     const saveButton = document.getElementById('save-employee-account');
     const draftButton = document.getElementById('save-account-draft');
     const addButton = document.getElementById('add-employee-account');
@@ -51,6 +62,36 @@
             checkbox.checked = roles.includes(checkbox.value);
         });
         refreshScopeRoleOptions(scopeRole);
+    };
+
+    const refreshRoleChangeScopeOptions = (preferredRole = '') => {
+        if (!roleChangeScopeRole) return;
+        const selectedRoles = roleChangeRoleCheckboxes
+            .filter((checkbox) => checkbox.checked)
+            .map((checkbox) => checkbox.value);
+        Array.from(roleChangeScopeRole.options).forEach((option) => {
+            if (option.value) option.disabled = !selectedRoles.includes(option.value);
+        });
+        if (selectedRoles.includes(preferredRole)) {
+            roleChangeScopeRole.value = preferredRole;
+        } else if (!selectedRoles.includes(roleChangeScopeRole.value)) {
+            roleChangeScopeRole.value = selectedRoles[0] || '';
+        }
+    };
+
+    const openRoleChangeDialog = (row) => {
+        if (!roleChangeForm) return;
+        roleChangeForm.reset();
+        roleChangeTargetId.value = row.dataset.id;
+        roleChangeTargetLabel.textContent =
+            `${row.dataset.employeeLabel} · ${row.dataset.username}`;
+        const roles = (row.dataset.roles || '').split(',').filter(Boolean);
+        roleChangeRoleCheckboxes.forEach((checkbox) => {
+            checkbox.checked = roles.includes(checkbox.value);
+        });
+        refreshRoleChangeScopeOptions(row.dataset.role);
+        setFeedback(roleChangeFeedback, '');
+        roleChangeDialog.showModal();
     };
 
     const clearDynamicEmployeeOptions = () => {
@@ -283,6 +324,12 @@
                 return;
             }
 
+            const roleChangeButton = event.target.closest('[data-change-roles]');
+            if (roleChangeButton) {
+                openRoleChangeDialog(roleChangeButton.closest('[data-account-row]'));
+                return;
+            }
+
             const deleteButton = event.target.closest('[data-delete-account]');
             if (deleteButton) {
                 const row = deleteButton.closest('[data-account-row]');
@@ -344,6 +391,74 @@
                 reviewProposal(row, 'approve');
             } else if (event.target.closest('[data-reject-proposal]')) {
                 reviewProposal(row, 'reject');
+            }
+        });
+    }
+
+    if (roleChangeForm) {
+        roleChangeRoleCheckboxes.forEach((checkbox) => {
+            checkbox.addEventListener('change', () => refreshRoleChangeScopeOptions());
+        });
+        document.querySelectorAll('[data-close-role-change]').forEach((button) => {
+            button.addEventListener('click', () => roleChangeDialog.close());
+        });
+        roleChangeForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (!roleChangeForm.reportValidity()) return;
+            try {
+                await window.lumiCineApi('role-change-proposals', {
+                    method: 'POST',
+                    body: {
+                        operation: 'submit',
+                        targetUserId: Number(roleChangeTargetId.value),
+                        roles: roleChangeRoleCheckboxes
+                            .filter((checkbox) => checkbox.checked)
+                            .map((checkbox) => checkbox.value),
+                        scopeRole: roleChangeScopeRole.value,
+                    },
+                });
+                roleChangeDialog.close();
+                window.location.reload();
+            } catch (error) {
+                setFeedback(roleChangeFeedback, error.message, 'error');
+            }
+        });
+    }
+
+    if (roleChangeProposalsTable) {
+        roleChangeProposalsTable.addEventListener('click', async (event) => {
+            const row = event.target.closest('[data-role-change-proposal-row]');
+            if (!row) return;
+            const approveButton = event.target.closest('[data-approve-role-change]');
+            const rejectButton = event.target.closest('[data-reject-role-change]');
+            const cancelButton = event.target.closest('[data-cancel-role-change]');
+            if (!approveButton && !rejectButton && !cancelButton) return;
+
+            let operation = 'cancel';
+            let decisionNote = null;
+            if (approveButton) {
+                if (!window.confirm('Phê duyệt thay đổi vai trò này?')) return;
+                operation = 'approve';
+            } else if (rejectButton) {
+                decisionNote = window.prompt('Ghi chú từ chối (không bắt buộc):');
+                if (decisionNote === null) return;
+                operation = 'reject';
+            } else if (!window.confirm('Hủy đề xuất thay đổi vai trò này?')) {
+                return;
+            }
+
+            try {
+                await window.lumiCineApi('role-change-proposals', {
+                    method: 'POST',
+                    body: {
+                        operation,
+                        proposalId: Number(row.dataset.id),
+                        decisionNote,
+                    },
+                });
+                window.location.reload();
+            } catch (error) {
+                setFeedback(roleChangeProposalsFeedback, error.message, 'error');
             }
         });
     }

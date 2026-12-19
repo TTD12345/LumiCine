@@ -17,7 +17,10 @@ class HomeController
     private const MANAGEMENT_LANDING_PERMISSIONS = [
         'overview' => ['dashboard.view'],
         'employees' => ['employees.view'],
-        'accounts' => ['accounts.view', 'accounts.manage', 'accounts.propose', 'accounts.approve'],
+        'accounts' => [
+            'accounts.view', 'accounts.manage', 'accounts.propose', 'accounts.approve',
+            'role_changes.propose', 'role_changes.approve', 'role_changes.approve_chairman',
+        ],
         'schedule' => ['shifts.view', 'shift.assign', 'schedule.rules.manage'],
         'attendance' => ['attendance.view', 'attendance.manage'],
         'overtime' => [
@@ -396,6 +399,24 @@ class HomeController
             && in_array('accounts.approve', $permissionCodes, true);
         $canProposeAccountChanges = $isAccountHr
             && in_array('accounts.propose', $permissionCodes, true);
+        $roleChangeProposalModel = $section === 'accounts' && $scope['company']
+            ? new RoleChangeProposalModel()
+            : null;
+        $isRoleDirector = $roleChangeProposalModel !== null
+            && $roleChangeProposalModel->isDirector((int) $currentUser['id']);
+        $isRoleChairman = $roleChangeProposalModel !== null
+            && $roleChangeProposalModel->isChairman((int) $currentUser['id']);
+        $isRoleHr = $roleChangeProposalModel !== null
+            && $roleChangeProposalModel->isHr((int) $currentUser['id']);
+        $canReviewRoleChanges = (
+            $isRoleDirector
+            && in_array('role_changes.approve', $permissionCodes, true)
+        ) || (
+            $isRoleChairman
+            && in_array('role_changes.approve_chairman', $permissionCodes, true)
+        );
+        $canProposeRoleChanges = $isRoleHr
+            && in_array('role_changes.propose', $permissionCodes, true);
         $accountModel = $section === 'accounts' && $scope['company']
             ? new UserModel()
             : null;
@@ -411,10 +432,18 @@ class HomeController
         $accountProposals = $accountProposalModel === null
             ? []
             : $accountProposalModel->listForUser((int) $currentUser['id'], $canReviewAccountChanges);
+        $roleChangeProposals = $roleChangeProposalModel === null
+            ? []
+            : $roleChangeProposalModel->listForUser(
+                (int) $currentUser['id'],
+                $canReviewRoleChanges
+            );
         if (
             $section === 'accounts'
             && !$canReviewAccountChanges
             && !$canProposeAccountChanges
+            && !$canReviewRoleChanges
+            && !$canProposeRoleChanges
         ) {
             $this->showForbidden();
             return;
