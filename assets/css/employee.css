@@ -194,6 +194,8 @@ a { color: inherit; }
 .dialog-field.full { grid-column: 1 / -1; }
 .dialog-grid > .full { grid-column: 1 / -1; }
 .dialog-field input, .dialog-field select { width: 100%; height: 35px; border: 1px solid var(--employee-line); border-radius: 7px; outline: 0; background: #fff; padding: 0 9px; color: var(--employee-ink); font-size: 9px; }
+.leave-datetime-input { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 6px; }
+.leave-datetime-input input { min-width: 0; }
 .dialog-field input:focus, .dialog-field select:focus { border-color: #a59bf2; box-shadow: 0 0 0 3px #6d5ce81a; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 18px; }
 .secondary-button { min-height: 35px; border: 1px solid var(--employee-line); border-radius: 7px; background: #fff; padding: 0 11px; color: #77778b; font-size: 9px; font-weight: 600; }

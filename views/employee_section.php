@@ -259,8 +259,18 @@ $attendanceSummary = !$hasPermission('attendance.self.view')
     <form id="leave-form">
         <header class="dialog-heading"><div><span class="page-kicker">NGHỈ PHÉP</span><h2 id="leave-dialog-title">Đơn đăng ký nghỉ phép</h2><p>Thông tin nhân viên: <strong><?= $currentUserName ?></strong></p></div><button class="dialog-close" type="button" id="leave-close-form" aria-label="Đóng"><i class="bi bi-x-lg"></i></button></header>
         <div class="dialog-grid">
-            <label class="dialog-field">Bắt đầu nghỉ<input name="start" type="datetime-local" required></label>
-            <label class="dialog-field">Kết thúc nghỉ<input name="end" type="datetime-local" required></label>
+            <label class="dialog-field">Bắt đầu nghỉ
+                <span class="leave-datetime-input">
+                    <input name="startDate" type="date" aria-label="Ngày bắt đầu nghỉ" required>
+                    <input name="startTime" type="time" aria-label="Giờ bắt đầu nghỉ" required>
+                </span>
+            </label>
+            <label class="dialog-field">Kết thúc nghỉ
+                <span class="leave-datetime-input">
+                    <input name="endDate" type="date" aria-label="Ngày kết thúc nghỉ" required>
+                    <input name="endTime" type="time" aria-label="Giờ kết thúc nghỉ" required>
+                </span>
+            </label>
             <div class="duration-preview full">Khoảng nghỉ theo ngày lịch: <strong id="leave-duration">—</strong><small>Ngày công được xác định theo lịch phân ca và quy định của công ty.</small></div>
             <label class="dialog-field">Loại nghỉ
                 <select name="leaveType" required>
@@ -290,7 +300,7 @@ $attendanceSummary = !$hasPermission('attendance.self.view')
     <script src="assets/js/overtime.js?v=20261205" defer></script>
 <?php endif; ?>
 <?php if ($isLeave): ?>
-    <script src="assets/js/leave.js?v=20261205" defer></script>
+    <script src="assets/js/leave.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/leave.js') ?>" defer></script>
 <?php endif; ?>
 </body>
 </html>

@@ -39,10 +39,16 @@
         timeStyle: 'short',
     }).format(new Date(value));
 
+    const leaveDateTimeValue = (form, dateName, timeName) => {
+        const date = form.elements[dateName].value;
+        const time = form.elements[timeName].value;
+        return date && time ? `${date}T${time}` : '';
+    };
+
     const updateLeaveDuration = () => {
         const form = document.getElementById('leave-form');
-        const startValue = form.elements.start.value;
-        const endValue = form.elements.end.value;
+        const startValue = leaveDateTimeValue(form, 'startDate', 'startTime');
+        const endValue = leaveDateTimeValue(form, 'endDate', 'endTime');
         const output = document.getElementById('leave-duration');
         if (!startValue || !endValue || Date.parse(endValue) < Date.parse(startValue)) {
             output.textContent = '—';
@@ -179,20 +185,23 @@
         const form = document.getElementById('leave-form');
         const openButton = document.getElementById('leave-open-form');
         if (openButton) {
-            form.elements.start.addEventListener('input', updateLeaveDuration);
-            form.elements.end.addEventListener('input', updateLeaveDuration);
+            ['startDate', 'startTime', 'endDate', 'endTime'].forEach((name) => {
+                form.elements[name].addEventListener('input', updateLeaveDuration);
+                form.elements[name].addEventListener('change', updateLeaveDuration);
+            });
             openButton.addEventListener('click', () => {
-                const start = new Date();
-                start.setHours(start.getHours() + 24, 0, 0, 0);
-                const end = new Date(start.getTime());
-                end.setHours(17, 0, 0, 0);
-                const toLocalInput = (date) => [
+                const startDate = new Date();
+                startDate.setDate(startDate.getDate() + 1);
+                const toDateInput = (date) => [
                     date.getFullYear(),
                     String(date.getMonth() + 1).padStart(2, '0'),
                     String(date.getDate()).padStart(2, '0'),
-                ].join('-') + `T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-                form.elements.start.value = toLocalInput(start);
-                form.elements.end.value = toLocalInput(end);
+                ].join('-');
+                const startValue = toDateInput(startDate);
+                form.elements.startDate.value = startValue;
+                form.elements.startTime.value = '09:00';
+                form.elements.endDate.value = startValue;
+                form.elements.endTime.value = '17:00';
                 updateLeaveDuration();
                 dialog.showModal();
             });
@@ -201,8 +210,8 @@
             });
             form.addEventListener('submit', async (event) => {
                 event.preventDefault();
-                const start = form.elements.start.value;
-                const end = form.elements.end.value;
+                const start = leaveDateTimeValue(form, 'startDate', 'startTime');
+                const end = leaveDateTimeValue(form, 'endDate', 'endTime');
                 const leaveType = form.elements.leaveType.value;
                 const reason = form.elements.reason.value.trim();
                 if (!reason || reason.length < 5 || !start || !end || !leaveType ||
