@@ -21,7 +21,7 @@ FROM vai_tro r
 JOIN quyen p ON p.code = 'accounts.approve'
 WHERE r.code = 'director';
 
-CREATE TABLE IF NOT EXISTS lumicine_account_proposals (
+CREATE TABLE IF NOT EXISTS de_xuat_tai_khoan (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     proposal_type ENUM('create', 'update') NOT NULL,
     status ENUM('draft', 'pending', 'approved', 'rejected', 'cancelled') NOT NULL DEFAULT 'draft',
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS lumicine_account_proposals (
         REFERENCES nguoi_dung(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS lumicine_account_proposal_events (
+CREATE TABLE IF NOT EXISTS lich_su_de_xuat_tai_khoan (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     proposal_id BIGINT UNSIGNED NOT NULL,
     action VARCHAR(32) NOT NULL,
@@ -62,12 +62,12 @@ CREATE TABLE IF NOT EXISTS lumicine_account_proposal_events (
     KEY idx_account_proposal_events_proposal (proposal_id, id),
     KEY idx_account_proposal_events_actor (actor_user_id, created_at),
     CONSTRAINT fk_account_proposal_event_proposal FOREIGN KEY (proposal_id)
-        REFERENCES lumicine_account_proposals(id) ON DELETE CASCADE,
+        REFERENCES de_xuat_tai_khoan(id) ON DELETE CASCADE,
     CONSTRAINT fk_account_proposal_event_actor FOREIGN KEY (actor_user_id)
         REFERENCES nguoi_dung(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS lumicine_account_activation_tokens (
+CREATE TABLE IF NOT EXISTS ma_kich_hoat_tai_khoan (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id BIGINT UNSIGNED NOT NULL,
     proposal_id BIGINT UNSIGNED NOT NULL,
@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS lumicine_account_activation_tokens (
     CONSTRAINT fk_account_activation_user FOREIGN KEY (user_id)
         REFERENCES nguoi_dung(id) ON DELETE CASCADE,
     CONSTRAINT fk_account_activation_proposal FOREIGN KEY (proposal_id)
-        REFERENCES lumicine_account_proposals(id) ON DELETE CASCADE,
+        REFERENCES de_xuat_tai_khoan(id) ON DELETE CASCADE,
     CONSTRAINT fk_account_activation_creator FOREIGN KEY (created_by)
         REFERENCES nguoi_dung(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

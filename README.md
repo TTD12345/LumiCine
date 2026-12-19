@@ -109,6 +109,15 @@ HR lập đề xuất vai trò, Giám đốc phê duyệt thay đổi nhân viê
 thay đổi Giám đốc hoặc Chủ tịch khác. Hệ thống chặn tự phê duyệt, kiểm tra lại quyền
 của người duyệt và không cho xóa vai trò quản trị cuối cùng.
 
+Các bảng đề xuất do các phần triển khai gần đây tạo được đổi sang tên tiếng Việt bằng migration:
+
+```powershell
+Get-Content -Raw .\database\migrations\2026-12-19-rename-written-proposal-tables-vietnamese.sql |
+    & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
+```
+
+Migration chỉ đổi tên bảng, giữ nguyên dữ liệu, khóa ngoại và có thể chạy lại an toàn.
+
 Các migration dữ liệu Part-time dùng `INSERT IGNORE` và không tạo tài khoản đăng nhập.
 Sao lưu database trước khi chạy.
 

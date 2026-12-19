@@ -29,7 +29,7 @@ FROM vai_tro r
 JOIN quyen p ON p.code = 'role_changes.approve_chairman'
 WHERE r.code = 'chairman';
 
-CREATE TABLE IF NOT EXISTS lumicine_role_change_proposals (
+CREATE TABLE IF NOT EXISTS de_xuat_thay_doi_vai_tro (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     target_user_id BIGINT UNSIGNED NOT NULL,
     proposal_type ENUM('add','update','remove') NOT NULL,
@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS lumicine_role_change_proposals (
         REFERENCES nguoi_dung(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS lumicine_role_change_proposal_events (
+CREATE TABLE IF NOT EXISTS lich_su_de_xuat_thay_doi_vai_tro (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     proposal_id BIGINT UNSIGNED NOT NULL,
     action VARCHAR(32) NOT NULL,
@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS lumicine_role_change_proposal_events (
     KEY idx_role_change_event_proposal (proposal_id, id),
     KEY idx_role_change_event_actor (actor_user_id, created_at),
     CONSTRAINT fk_role_change_event_proposal FOREIGN KEY (proposal_id)
-        REFERENCES lumicine_role_change_proposals(id) ON DELETE CASCADE,
+        REFERENCES de_xuat_thay_doi_vai_tro(id) ON DELETE CASCADE,
     CONSTRAINT fk_role_change_event_actor FOREIGN KEY (actor_user_id)
         REFERENCES nguoi_dung(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

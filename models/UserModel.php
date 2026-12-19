@@ -38,7 +38,7 @@ class UserModel extends BaseModel
                     u.role, COALESCE(r.name, u.role) AS role_name, u.is_active,
                     EXISTS (
                         SELECT 1
-                        FROM lumicine_account_proposals p
+                        FROM de_xuat_tai_khoan p
                         WHERE p.target_user_id = u.id
                           AND p.proposal_type = \'create\'
                           AND p.status = \'approved\'
@@ -473,7 +473,7 @@ class UserModel extends BaseModel
         try {
             $statement = $this->pdo->prepare(
                 'SELECT t.id, t.user_id
-                 FROM lumicine_account_activation_tokens t
+                 FROM ma_kich_hoat_tai_khoan t
                  JOIN nguoi_dung u ON u.id = t.user_id
                  WHERE t.token_hash = :token_hash
                    AND t.used_at IS NULL
@@ -502,7 +502,7 @@ class UserModel extends BaseModel
             }
 
             $consumeToken = $this->pdo->prepare(
-                'UPDATE lumicine_account_activation_tokens
+                'UPDATE ma_kich_hoat_tai_khoan
                  SET used_at = NOW()
                  WHERE id = :token_id AND used_at IS NULL'
             );

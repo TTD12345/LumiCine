@@ -38,7 +38,7 @@ class RoleChangeProposalModel extends BaseModel
                     target.is_active AS target_is_active,
                     creator.display_name AS proposer_name,
                     reviewer.display_name AS reviewer_name
-             FROM lumicine_role_change_proposals p
+             FROM de_xuat_thay_doi_vai_tro p
              JOIN nguoi_dung target ON target.id = p.target_user_id
              LEFT JOIN nguoi_dung creator ON creator.id = p.proposed_by
              LEFT JOIN nguoi_dung reviewer ON reviewer.id = p.reviewed_by
@@ -119,7 +119,7 @@ class RoleChangeProposalModel extends BaseModel
             if ($proposalId !== null) {
                 $existing = $this->pdo->prepare(
                     'SELECT target_user_id, status, old_roles, old_scope_role
-                     FROM lumicine_role_change_proposals
+                     FROM de_xuat_thay_doi_vai_tro
                      WHERE id = :proposal_id AND proposed_by = :proposer_id
                      FOR UPDATE'
                 );
@@ -148,7 +148,7 @@ class RoleChangeProposalModel extends BaseModel
                     throw new InvalidArgumentException('Vai trò hiện tại đã thay đổi. Hãy tạo đề xuất mới.');
                 }
                 $update = $this->pdo->prepare(
-                    'UPDATE lumicine_role_change_proposals
+                    'UPDATE de_xuat_thay_doi_vai_tro
                      SET proposal_type = :proposal_type,
                          old_roles = :old_roles,
                          new_roles = :new_roles,
@@ -166,7 +166,7 @@ class RoleChangeProposalModel extends BaseModel
                 ]);
             } else {
                 $insert = $this->pdo->prepare(
-                    'INSERT INTO lumicine_role_change_proposals
+                    'INSERT INTO de_xuat_thay_doi_vai_tro
                         (target_user_id, proposal_type, status, old_roles, new_roles,
                          old_scope_role, new_scope_role, proposed_by, submitted_at)
                      VALUES
@@ -201,7 +201,7 @@ class RoleChangeProposalModel extends BaseModel
             );
             if ($submit) {
                 $submitStatement = $this->pdo->prepare(
-                    'UPDATE lumicine_role_change_proposals
+                    'UPDATE de_xuat_thay_doi_vai_tro
                      SET status = \'pending\', submitted_at = NOW()
                      WHERE id = :proposal_id AND status = \'draft\''
                 );
@@ -235,7 +235,7 @@ class RoleChangeProposalModel extends BaseModel
         $this->pdo->beginTransaction();
         try {
             $statement = $this->pdo->prepare(
-                'SELECT status FROM lumicine_role_change_proposals
+                'SELECT status FROM de_xuat_thay_doi_vai_tro
                  WHERE id = :proposal_id AND proposed_by = :proposer_id
                  FOR UPDATE'
             );
@@ -249,7 +249,7 @@ class RoleChangeProposalModel extends BaseModel
             }
             $previousStatus = (string) $row['status'];
             $update = $this->pdo->prepare(
-                'UPDATE lumicine_role_change_proposals
+                'UPDATE de_xuat_thay_doi_vai_tro
                  SET status = \'cancelled\', decided_at = NOW()
                  WHERE id = :proposal_id AND status = :previous_status'
             );
@@ -289,7 +289,7 @@ class RoleChangeProposalModel extends BaseModel
             $statement = $this->pdo->prepare(
                 'SELECT target_user_id, status, old_roles, new_roles,
                         old_scope_role, new_scope_role, proposed_by
-                 FROM lumicine_role_change_proposals
+                 FROM de_xuat_thay_doi_vai_tro
                  WHERE id = :proposal_id
                  FOR UPDATE'
             );
@@ -345,7 +345,7 @@ class RoleChangeProposalModel extends BaseModel
 
             $status = $approve ? 'approved' : 'rejected';
             $update = $this->pdo->prepare(
-                'UPDATE lumicine_role_change_proposals
+                'UPDATE de_xuat_thay_doi_vai_tro
                  SET status = :status, reviewed_by = :reviewer_id,
                      decision_note = :decision_note, decided_at = NOW()
                  WHERE id = :proposal_id AND status = \'pending\''
@@ -501,7 +501,7 @@ class RoleChangeProposalModel extends BaseModel
         ?array $details
     ): void {
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_role_change_proposal_events
+            'INSERT INTO lich_su_de_xuat_thay_doi_vai_tro
                 (proposal_id, action, status_from, status_to, actor_user_id, details)
              VALUES
                 (:proposal_id, :action, :status_from, :status_to, :actor_id, :details)'
@@ -523,7 +523,7 @@ class RoleChangeProposalModel extends BaseModel
         $statement = $this->pdo->prepare(
             'SELECT e.action, e.status_from, e.status_to, e.created_at,
                     u.display_name AS actor_name
-             FROM lumicine_role_change_proposal_events e
+             FROM lich_su_de_xuat_thay_doi_vai_tro e
              LEFT JOIN nguoi_dung u ON u.id = e.actor_user_id
              WHERE e.proposal_id = :proposal_id
              ORDER BY e.id'

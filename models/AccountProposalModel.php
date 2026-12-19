@@ -40,7 +40,7 @@ class AccountProposalModel extends BaseModel
                     creator.display_name AS proposer_name,
                     reviewer.display_name AS reviewer_name,
                     target.username AS target_username, target.is_active AS target_is_active
-             FROM lumicine_account_proposals p
+             FROM de_xuat_tai_khoan p
              JOIN nhan_vien e ON e.id = p.employee_id
              LEFT JOIN nhan_vien previous_employee
                ON previous_employee.id = CAST(JSON_UNQUOTE(
@@ -102,7 +102,7 @@ class AccountProposalModel extends BaseModel
             if ($proposalId !== null) {
                 $existing = $this->pdo->prepare(
                     'SELECT proposal_type, status
-                     FROM lumicine_account_proposals
+                     FROM de_xuat_tai_khoan
                      WHERE id = :proposal_id AND proposed_by = :proposer_id
                      FOR UPDATE'
                 );
@@ -116,7 +116,7 @@ class AccountProposalModel extends BaseModel
                 }
 
                 $update = $this->pdo->prepare(
-                    'UPDATE lumicine_account_proposals
+                    'UPDATE de_xuat_tai_khoan
                      SET employee_id = :employee_id, target_user_id = :target_user_id,
                          proposed_changes = :proposed_changes
                      WHERE id = :proposal_id AND status = \'draft\''
@@ -129,7 +129,7 @@ class AccountProposalModel extends BaseModel
                 ]);
             } else {
                 $insert = $this->pdo->prepare(
-                    'INSERT INTO lumicine_account_proposals
+                    'INSERT INTO de_xuat_tai_khoan
                         (proposal_type, status, employee_id, target_user_id, proposed_by,
                          proposed_changes, submitted_at)
                      VALUES
@@ -158,7 +158,7 @@ class AccountProposalModel extends BaseModel
             );
             if ($submit) {
                 $update = $this->pdo->prepare(
-                    'UPDATE lumicine_account_proposals
+                    'UPDATE de_xuat_tai_khoan
                      SET status = \'pending\', submitted_at = NOW()
                      WHERE id = :proposal_id AND status = \'draft\''
                 );
@@ -194,7 +194,7 @@ class AccountProposalModel extends BaseModel
         try {
             $statement = $this->pdo->prepare(
                 'SELECT status
-                 FROM lumicine_account_proposals
+                 FROM de_xuat_tai_khoan
                  WHERE id = :proposal_id AND proposed_by = :proposer_id
                  FOR UPDATE'
             );
@@ -205,7 +205,7 @@ class AccountProposalModel extends BaseModel
             }
 
             $update = $this->pdo->prepare(
-                'UPDATE lumicine_account_proposals
+                'UPDATE de_xuat_tai_khoan
                  SET status = \'cancelled\'
                  WHERE id = :proposal_id AND status = :previous_status'
             );
@@ -238,7 +238,7 @@ class AccountProposalModel extends BaseModel
         try {
             $statement = $this->pdo->prepare(
                 'SELECT proposal_type, status, employee_id, target_user_id, proposed_by, proposed_changes
-                 FROM lumicine_account_proposals
+                 FROM de_xuat_tai_khoan
                  WHERE id = :proposal_id
                  FOR UPDATE'
             );
@@ -285,7 +285,7 @@ class AccountProposalModel extends BaseModel
             }
 
             $update = $this->pdo->prepare(
-                'UPDATE lumicine_account_proposals
+                'UPDATE de_xuat_tai_khoan
                  SET status = :status, target_user_id = :target_user_id,
                      reviewed_by = :reviewer_id, decided_at = NOW(), decision_note = :decision_note
                  WHERE id = :proposal_id AND status = \'pending\''
@@ -335,7 +335,7 @@ class AccountProposalModel extends BaseModel
             $statement = $this->pdo->prepare(
                 'SELECT p.id
                  FROM nguoi_dung u
-                 JOIN lumicine_account_proposals p
+                 JOIN de_xuat_tai_khoan p
                    ON p.target_user_id = u.id AND p.proposal_type = \'create\' AND p.status = \'approved\'
                  WHERE u.id = :user_id AND u.is_active = 0
                  LIMIT 1
@@ -467,14 +467,14 @@ class AccountProposalModel extends BaseModel
     {
         $token = bin2hex(random_bytes(32));
         $revoke = $this->pdo->prepare(
-            'UPDATE lumicine_account_activation_tokens
+            'UPDATE ma_kich_hoat_tai_khoan
              SET used_at = COALESCE(used_at, NOW())
              WHERE user_id = :user_id AND used_at IS NULL'
         );
         $revoke->execute(['user_id' => $userId]);
 
         $insert = $this->pdo->prepare(
-            'INSERT INTO lumicine_account_activation_tokens
+            'INSERT INTO ma_kich_hoat_tai_khoan
                 (user_id, proposal_id, token_hash, expires_at, created_by)
              VALUES
                 (:user_id, :proposal_id, :token_hash,
@@ -507,7 +507,7 @@ class AccountProposalModel extends BaseModel
         ?array $details
     ): void {
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_account_proposal_events
+            'INSERT INTO lich_su_de_xuat_tai_khoan
                 (proposal_id, action, status_from, status_to, actor_user_id, details)
              VALUES
                 (:proposal_id, :action, :status_from, :status_to, :actor_id, :details)'
@@ -529,7 +529,7 @@ class AccountProposalModel extends BaseModel
         $statement = $this->pdo->prepare(
             'SELECT e.action, e.status_from, e.status_to, e.details, e.created_at,
                     u.display_name AS actor_name
-             FROM lumicine_account_proposal_events e
+             FROM lich_su_de_xuat_tai_khoan e
              LEFT JOIN nguoi_dung u ON u.id = e.actor_user_id
              WHERE e.proposal_id = :proposal_id
              ORDER BY e.id'
