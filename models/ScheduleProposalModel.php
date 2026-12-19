@@ -36,7 +36,7 @@ class ScheduleProposalModel extends BaseModel
                     e.employee_code, e.full_name AS employee_name,
                     creator.display_name AS proposer_name,
                     reviewer.display_name AS reviewer_name
-             FROM lumicine_schedule_proposals p
+             FROM de_xuat_phan_ca p
              JOIN nhan_vien e ON e.id = p.employee_id
              LEFT JOIN nguoi_dung creator ON creator.id = p.proposed_by
              LEFT JOIN nguoi_dung reviewer ON reviewer.id = p.reviewed_by
@@ -90,7 +90,7 @@ class ScheduleProposalModel extends BaseModel
             if ($proposalId !== null) {
                 $existing = $this->pdo->prepare(
                     'SELECT proposal_type, status
-                     FROM lumicine_schedule_proposals
+                     FROM de_xuat_phan_ca
                      WHERE id = :proposal_id AND proposed_by = :proposer_id
                      FOR UPDATE'
                 );
@@ -107,7 +107,7 @@ class ScheduleProposalModel extends BaseModel
                     throw new InvalidArgumentException('Chỉ có thể sửa bản nháp do bạn tạo.');
                 }
                 $update = $this->pdo->prepare(
-                    'UPDATE lumicine_schedule_proposals
+                    'UPDATE de_xuat_phan_ca
                      SET employee_id = :employee_id,
                          target_assignment_id = :target_assignment_id,
                          proposed_changes = :proposed_changes
@@ -121,7 +121,7 @@ class ScheduleProposalModel extends BaseModel
                 ]);
             } else {
                 $insert = $this->pdo->prepare(
-                    'INSERT INTO lumicine_schedule_proposals
+                    'INSERT INTO de_xuat_phan_ca
                         (proposal_type, status, employee_id, target_assignment_id,
                          proposed_by, proposed_changes, submitted_at)
                      VALUES
@@ -150,7 +150,7 @@ class ScheduleProposalModel extends BaseModel
             );
             if ($submit) {
                 $submitStatement = $this->pdo->prepare(
-                    'UPDATE lumicine_schedule_proposals
+                    'UPDATE de_xuat_phan_ca
                      SET status = \'pending\', submitted_at = NOW()
                      WHERE id = :proposal_id AND status = \'draft\''
                 );
@@ -184,7 +184,7 @@ class ScheduleProposalModel extends BaseModel
         $this->pdo->beginTransaction();
         try {
             $statement = $this->pdo->prepare(
-                'SELECT status FROM lumicine_schedule_proposals
+                'SELECT status FROM de_xuat_phan_ca
                  WHERE id = :proposal_id AND proposed_by = :proposer_id
                  FOR UPDATE'
             );
@@ -198,7 +198,7 @@ class ScheduleProposalModel extends BaseModel
             }
             $previousStatus = (string) $row['status'];
             $update = $this->pdo->prepare(
-                'UPDATE lumicine_schedule_proposals
+                'UPDATE de_xuat_phan_ca
                  SET status = \'cancelled\', decided_at = NOW()
                  WHERE id = :proposal_id AND status = :previous_status'
             );
@@ -239,7 +239,7 @@ class ScheduleProposalModel extends BaseModel
             $statement = $this->pdo->prepare(
                 'SELECT proposal_type, status, employee_id, target_assignment_id,
                         proposed_by, proposed_changes
-                 FROM lumicine_schedule_proposals
+                 FROM de_xuat_phan_ca
                  WHERE id = :proposal_id
                  FOR UPDATE'
             );
@@ -270,7 +270,7 @@ class ScheduleProposalModel extends BaseModel
                 );
             }
             $update = $this->pdo->prepare(
-                'UPDATE lumicine_schedule_proposals
+                'UPDATE de_xuat_phan_ca
                  SET status = :status, reviewed_by = :reviewer_id,
                      decision_note = :decision_note, decided_at = NOW()
                  WHERE id = :proposal_id AND status = \'pending\''
@@ -592,7 +592,7 @@ class ScheduleProposalModel extends BaseModel
         ?array $details
     ): void {
         $statement = $this->pdo->prepare(
-            'INSERT INTO lumicine_schedule_proposal_events
+            'INSERT INTO lich_su_de_xuat_phan_ca
                 (proposal_id, action, status_from, status_to, actor_user_id, details)
              VALUES
                 (:proposal_id, :action, :status_from, :status_to, :actor_id, :details)'
@@ -614,7 +614,7 @@ class ScheduleProposalModel extends BaseModel
         $statement = $this->pdo->prepare(
             'SELECT e.action, e.status_from, e.status_to, e.created_at,
                     u.display_name AS actor_name
-             FROM lumicine_schedule_proposal_events e
+             FROM lich_su_de_xuat_phan_ca e
              LEFT JOIN nguoi_dung u ON u.id = e.actor_user_id
              WHERE e.proposal_id = :proposal_id
              ORDER BY e.id'
