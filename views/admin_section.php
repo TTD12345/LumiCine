@@ -10,7 +10,15 @@ $hasAnyPermission = static fn (array $codes): bool => array_intersect($codes, $p
 $canManageEmployees = in_array('employees.manage', $permissionCodes, true);
 $canManageDepartments = in_array('departments.manage', $permissionCodes, true);
 $canManageAccounts = in_array('accounts.manage', $permissionCodes, true);
-$canAssignShifts = in_array('shift.assign', $permissionCodes, true);
+$canManageAttendance = in_array('attendance.manage', $permissionCodes, true);
+$canViewContracts = in_array('contracts.view', $permissionCodes, true);
+$canManageContracts = in_array('contracts.manage', $permissionCodes, true);
+$canViewSalary = in_array('salary.view', $permissionCodes, true);
+$canManageSalary = in_array('salary.manage', $permissionCodes, true);
+$canLockSalary = in_array('salary.lock', $permissionCodes, true);
+$canProposeSchedule = in_array('schedule.propose', $permissionCodes, true);
+$canReviewSchedule = in_array('schedule.approve', $permissionCodes, true);
+$canAssignShifts = in_array('shift.assign', $permissionCodes, true) && $canProposeSchedule;
 $canManageShiftTypes = in_array('shifts.manage', $permissionCodes, true);
 $canShowAdminNotifications = $hasPermission('notifications.self');
 $adminNotificationTarget = 'index.php?action=notifications';
@@ -20,6 +28,7 @@ $pages = [
     'accounts' => ['title' => 'Quản lý tài khoản', 'kicker' => 'TÀI KHOẢN NHÂN VIÊN', 'description' => 'Cấp và quản lý thông tin đăng nhập cho nhân viên.'],
     'schedule' => ['title' => 'Phân ca làm việc', 'kicker' => 'LỊCH LÀM VIỆC', 'description' => 'Tạo và quản lý ca làm việc cho nhân viên theo từng ngày.'],
     'attendance' => ['title' => 'Quản lý chấm công', 'kicker' => 'CHẤM CÔNG', 'description' => 'Theo dõi và quản lý dữ liệu chấm công nhân viên.'],
+    'salary' => ['title' => 'Hợp đồng & bảng lương', 'kicker' => 'LƯƠNG PHẦN THỜI GIAN', 'description' => 'Quản lý hợp đồng và tính lương theo giờ cho nhân viên Part-time.'],
     'overtime' => ['title' => 'Duyệt tăng ca và nghỉ phép', 'kicker' => 'TĂNG CA & NGHỈ PHÉP', 'description' => 'Xem và xử lý đơn đăng ký tăng ca, nghỉ phép.'],
     'recruitment' => ['title' => 'Quản lý tuyển dụng', 'kicker' => 'TUYỂN DỤNG', 'description' => 'Đề xuất, xem xét, phê duyệt và quản lý các đợt tuyển dụng theo phạm vi.'],
     'reports' => ['title' => 'Báo cáo thống kê', 'kicker' => 'BÁO CÁO', 'description' => 'Xem thống kê và xuất báo cáo nhân sự.'],
@@ -98,6 +107,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
             <?php if ($hasAnyPermission(['accounts.view', 'accounts.manage'])): ?><a class="nav-link <?= $section === 'accounts' ? 'active' : '' ?>" href="?action=admin-accounts"><i class="bi bi-person-lock"></i><span>Quản lý tài khoản</span></a><?php endif; ?>
             <?php if ($hasAnyPermission(['shifts.view', 'shift.assign', 'schedule.rules.manage'])): ?><a class="nav-link <?= $section === 'schedule' ? 'active' : '' ?>" href="?action=admin-schedule"><i class="bi bi-calendar-week"></i><span>Phân ca làm việc</span></a><?php endif; ?>
             <?php if ($hasAnyPermission(['attendance.view', 'attendance.manage'])): ?><a class="nav-link <?= $section === 'attendance' ? 'active' : '' ?>" href="?action=admin-attendance"><i class="bi bi-calendar2-check"></i><span>Quản lý chấm công</span></a><?php endif; ?>
+            <?php if ($hasAnyPermission(['contracts.view', 'contracts.manage', 'salary.view', 'salary.manage', 'salary.lock'])): ?><a class="nav-link <?= $section === 'salary' ? 'active' : '' ?>" href="?action=admin-salary"><i class="bi bi-cash-stack"></i><span>Hợp đồng & lương</span></a><?php endif; ?>
             <?php if ($hasAnyPermission(['leave.view', 'leave.receive', 'leave.confirm', 'leave.approve', 'overtime.view', 'overtime.receive', 'overtime.confirm', 'overtime.approve'])): ?><a class="nav-link <?= $section === 'overtime' ? 'active' : '' ?>" href="?action=admin-overtime"><i class="bi bi-clock-history"></i><span>Tăng ca & nghỉ phép</span></a><?php endif; ?>
             <?php if ($hasAnyPermission(['recruitment.view', 'recruitment.manage', 'recruitment.propose', 'recruitment.review', 'recruitment.approve'])): ?><a class="nav-link <?= $section === 'recruitment' ? 'active' : '' ?>" href="?action=admin-recruitment"><i class="bi bi-person-workspace"></i><span><?= $escape($recruitmentMenuLabel) ?></span></a><?php endif; ?>
             <?php if ($hasAnyPermission(['attendance.view'])): ?><a class="nav-link" href="?action=admin-summary"><i class="bi bi-clipboard-data"></i><span>Tổng hợp công</span></a><?php endif; ?>
@@ -315,6 +325,77 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                         </div>
                         <footer class="schedule-table-footer"><span id="schedule-result-count">Hiển thị <?= count($scheduleAssignments) ?> ca</span><button class="button button-outline" type="button" id="schedule-export"><i class="bi bi-download"></i> Xuất danh sách</button></footer>
                     </section>
+                    <section class="data-card schedule-proposals" aria-labelledby="schedule-proposals-title">
+                        <div class="table-card-header workforce-card-header">
+                            <div>
+                                <h2 id="schedule-proposals-title">Đề xuất phân ca</h2>
+                                <p><?= $canReviewSchedule ? 'Giám đốc xem và xử lý đề xuất đang chờ duyệt.' : 'HR theo dõi đề xuất phân ca đã gửi.' ?></p>
+                            </div>
+                        </div>
+                        <p class="mapping-feedback" id="schedule-proposals-feedback" role="status" aria-live="polite"></p>
+                        <div class="table-wrap">
+                            <table class="employee-table">
+                                <thead><tr><th>Nhân viên</th><th>Loại đề xuất</th><th>Thông tin ca</th><th>Người đề xuất</th><th>Trạng thái</th><th>Lịch sử / thao tác</th></tr></thead>
+                                <tbody id="schedule-proposals-table">
+                                    <?php if ($scheduleProposals === []): ?>
+                                        <tr><td colspan="6">Chưa có đề xuất phân ca.</td></tr>
+                                    <?php else: ?>
+                                        <?php foreach ($scheduleProposals as $proposal): ?>
+                                            <?php
+                                                $changes = $proposal['proposed_changes'];
+                                                $statusLabels = [
+                                                    'draft' => 'Bản nháp',
+                                                    'pending' => 'Chờ phê duyệt',
+                                                    'approved' => 'Đã phê duyệt',
+                                                    'rejected' => 'Đã từ chối',
+                                                    'cancelled' => 'Đã hủy',
+                                                ];
+                                                $typeLabels = [
+                                                    'create' => 'Tạo ca',
+                                                    'update' => 'Điều chỉnh ca',
+                                                    'cancel' => 'Hủy ca',
+                                                ];
+                                            ?>
+                                            <tr data-schedule-proposal-row data-id="<?= (int) $proposal['id'] ?>" data-status="<?= $escape($proposal['status']) ?>">
+                                                <td><?= $escape($proposal['employee_name']) ?><small class="account-role-secondary"><?= $escape($proposal['employee_code']) ?></small></td>
+                                                <td><?= $escape($typeLabels[$proposal['proposal_type']] ?? $proposal['proposal_type']) ?></td>
+                                                <td>
+                                                    <?php if ($proposal['proposal_type'] !== 'cancel'): ?>
+                                                        <?= $escape($changes['date']) ?> · Ca <?= (int) $changes['shiftId'] ?><small class="account-role-secondary"><?= $escape($changes['location']) ?></small>
+                                                    <?php else: ?>
+                                                        Ca #<?= (int) $proposal['target_assignment_id'] ?>
+                                                    <?php endif; ?>
+                                                </td>
+                                                <td><?= $escape($proposal['proposer_name'] ?? 'Tài khoản đã xóa') ?><small class="account-role-secondary"><?= $escape($proposal['submitted_at'] ?? $proposal['created_at']) ?></small></td>
+                                                <td>
+                                                    <strong><?= $escape($statusLabels[$proposal['status']] ?? $proposal['status']) ?></strong>
+                                                    <?php if ($proposal['reviewer_name'] !== null): ?><small class="account-role-secondary"><?= $escape($proposal['reviewer_name']) ?> · <?= $escape($proposal['decided_at']) ?></small><?php endif; ?>
+                                                    <?php if ($proposal['decision_note'] !== null && $proposal['decision_note'] !== ''): ?><small class="account-role-secondary"><?= $escape($proposal['decision_note']) ?></small><?php endif; ?>
+                                                </td>
+                                                <td class="workforce-row-actions">
+                                                    <?php if ($canReviewSchedule && $proposal['status'] === 'pending'): ?>
+                                                        <button class="button button-primary" type="button" data-approve-schedule-proposal>Duyệt</button>
+                                                        <button class="button button-light" type="button" data-reject-schedule-proposal>Từ chối</button>
+                                                    <?php endif; ?>
+                                                    <?php if ($canProposeSchedule && (int) $proposal['proposed_by'] === (int) $currentUser['id'] && in_array($proposal['status'], ['draft', 'pending'], true)): ?>
+                                                        <button class="button button-light" type="button" data-cancel-schedule-proposal>Hủy</button>
+                                                    <?php endif; ?>
+                                                    <details>
+                                                        <summary>Lịch sử</summary>
+                                                        <ul>
+                                                            <?php foreach ($proposal['events'] as $event): ?>
+                                                                <li><?= $escape($event['action']) ?> · <?= $escape($event['actor_name'] ?? 'Hệ thống') ?> · <?= $escape($event['created_at']) ?></li>
+                                                            <?php endforeach; ?>
+                                                        </ul>
+                                                    </details>
+                                                </td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    <?php endif; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
                     <?php endif; ?>
                 </section>
 
@@ -323,7 +404,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                     <form id="schedule-form">
                         <header><div><span>THÔNG TIN CA</span><h2 id="schedule-dialog-title">Tạo ca làm việc</h2></div><button type="button" id="schedule-dialog-close" aria-label="Đóng"><i class="bi bi-x-lg"></i></button></header>
                         <div class="schedule-dialog-grid">
-                            <label class="full">Nhân viên<select name="employeeId" required><option value="">Chọn nhân viên</option><?php $scheduleInterns = array_filter($scheduleEmployees, static fn (array $employee): bool => $employee['employee_type'] === WorkSchedule::INTERN); ?><?php if ($scheduleInterns === []): ?><option value="" disabled>Chưa có nhân viên Intern — đổi loại nhân viên trong Quản lý nhân viên</option><?php else: ?><?php foreach ($scheduleInterns as $employee): ?><option value="<?= (int) $employee['id'] ?>"><?= $escape($employee['name']) ?> - <?= $escape($employee['code']) ?> (Intern)</option><?php endforeach; ?><?php endif; ?></select></label>
+                            <label class="full">Nhân viên<select name="employeeId" required><option value="">Chọn nhân viên</option><?php $scheduleParttimeEmployees = array_filter($scheduleEmployees, static fn (array $employee): bool => in_array($employee['employee_type'], [WorkSchedule::INTERN, WorkSchedule::PARTTIME], true)); ?><?php if ($scheduleParttimeEmployees === []): ?><option value="" disabled>Chưa có nhân viên Intern hoặc Part-time</option><?php else: ?><?php foreach ($scheduleParttimeEmployees as $employee): ?><option value="<?= (int) $employee['id'] ?>"><?= $escape($employee['name']) ?> - <?= $escape($employee['code']) ?> (<?= $employee['employee_type'] === WorkSchedule::PARTTIME ? 'Part-time' : 'Intern' ?>)</option><?php endforeach; ?><?php endif; ?></select></label>
                             <label class="full">Loại ca làm việc
                                 <select name="shiftId" required>
                                     <option value="">Chọn ca làm việc</option>
@@ -408,6 +489,88 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                     <article class="summary-card"><div class="summary-heading"><span class="summary-icon icon-orange"><i class="bi bi-clock-history"></i></span></div><p class="summary-label">Đi muộn</p><div class="summary-value"><?= array_sum(array_column($employees, 'late')) ?> <span>lượt</span></div></article>
                     <article class="summary-card"><div class="summary-heading"><span class="summary-icon icon-purple"><i class="bi bi-calendar2-heart-fill"></i></span></div><p class="summary-label">Nghỉ phép</p><div class="summary-value"><?= array_sum(array_column($employees, 'leave')) ?> <span>ngày</span></div><div class="summary-foot">Vắng không phép: <?= array_sum(array_column($employees, 'absent')) ?> ngày</div></article>
                 </section>
+            <?php elseif ($section === 'salary'): ?>
+                <section class="summary-grid">
+                    <article class="summary-card"><div class="summary-heading"><span class="summary-icon icon-blue"><i class="bi bi-person-badge"></i></span></div><p class="summary-label">Nhân viên Part-time</p><div class="summary-value"><?= count(array_filter($salaryEmployees, static fn (array $employee): bool => $employee['employee_type'] === WorkSchedule::PARTTIME)) ?> <span>người</span></div></article>
+                </section>
+                <section class="data-card" aria-labelledby="part-time-contracts-title">
+                    <div class="table-card-header workforce-card-header">
+                        <div><h2 id="part-time-contracts-title">Hợp đồng Part-time</h2><p>Danh sách hợp đồng theo giờ và giới hạn giờ làm việc.</p></div>
+                        <?php if ($canManageContracts): ?><button class="button button-primary" type="button" id="open-contract-form"><i class="bi bi-plus-lg"></i> Tạo hợp đồng</button><?php endif; ?>
+                    </div>
+                    <div class="employee-management-filters">
+                        <label>Loại nhân viên
+                            <select id="contract-type-filter">
+                                <option value="all">Tất cả loại hình</option>
+                                <option value="FULLTIME">Full-time</option>
+                                <option value="PARTTIME">Part-time</option>
+                                <option value="INTERN">Intern</option>
+                            </select>
+                        </label>
+                    </div>
+                    <p class="mapping-feedback" id="contract-feedback" role="status" aria-live="polite"></p>
+                    <div class="table-wrap">
+                        <table class="employee-table">
+                            <thead><tr><th>Mã NV</th><th>Nhân viên</th><th>Số hợp đồng</th><th>Loại</th><th>Bắt đầu</th><th>Kết thúc</th><th>Lương/giờ</th><th>Giờ/ngày</th><th>Giờ/tuần</th><th>Trạng thái</th></tr></thead>
+                            <tbody id="contract-table-body"><tr><td colspan="10">Đang tải hợp đồng...</td></tr></tbody>
+                        </table>
+                    </div>
+                </section>
+                <section class="data-card" aria-labelledby="part-time-salary-title">
+                    <div class="table-card-header workforce-card-header">
+                        <div><h2 id="part-time-salary-title">Bảng lương theo giờ</h2><p>Lương Part-time được tính từ giờ làm việc hợp lệ × mức lương theo giờ.</p></div>
+                        <?php if ($canManageSalary): ?>
+                            <form class="settings-grid" id="salary-calculate-form">
+                                <label>Kỳ bắt đầu<input name="periodStart" type="date" value="<?= $escape(date('Y-m-01')) ?>" required></label>
+                                <label>Kỳ kết thúc<input name="periodEnd" type="date" value="<?= $escape(date('Y-m-t')) ?>" required></label>
+                                <button class="button button-primary" type="submit">Tính lương</button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                    <div class="employee-management-filters">
+                        <label>Loại nhân viên
+                            <select id="salary-type-filter">
+                                <option value="all">Tất cả loại hình</option>
+                                <option value="FULLTIME">Full-time</option>
+                                <option value="PARTTIME">Part-time</option>
+                                <option value="INTERN">Intern</option>
+                            </select>
+                        </label>
+                    </div>
+                    <p class="mapping-feedback" id="salary-feedback" role="status" aria-live="polite"></p>
+                    <div class="table-wrap">
+                        <table class="employee-table">
+                            <thead><tr><th>Mã NV</th><th>Nhân viên</th><th>Loại</th><th>Kỳ lương</th><th>Giờ làm việc</th><th>Lương/giờ</th><th>Tổng lương</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                            <tbody id="salary-table-body"><tr><td colspan="9">Đang tải bảng lương...</td></tr></tbody>
+                        </table>
+                    </div>
+                </section>
+                <?php if ($canManageContracts): ?>
+                    <dialog class="holiday-dialog workforce-dialog" id="contract-dialog">
+                        <form class="holiday-dialog-content workforce-form" id="contract-form">
+                            <header class="dialog-heading">
+                                <div><span class="page-kicker"><span></span> HỢP ĐỒNG PART-TIME</span><h2>Tạo hợp đồng</h2></div>
+                                <button class="dialog-close" type="button" id="contract-dialog-close" aria-label="Đóng"><i class="bi bi-x-lg"></i></button>
+                            </header>
+                            <label class="dialog-field">Nhân viên
+                                <select name="employeeId" required>
+                                    <option value="">Chọn nhân viên</option>
+                                    <?php foreach ($salaryEmployees as $employee): ?>
+                                        <option value="<?= (int) $employee['id'] ?>"><?= $escape($employee['code']) ?> — <?= $escape($employee['name']) ?> (<?= $escape($employee['employee_type']) ?>)</option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </label>
+                            <label class="dialog-field">Số hợp đồng<input name="contractNumber" type="text" maxlength="100" required></label>
+                            <label class="dialog-field">Loại hợp đồng<input name="contractType" type="text" value="Part-time" maxlength="100" required></label>
+                            <label class="dialog-field">Ngày bắt đầu<input name="startDate" type="date" required></label>
+                            <label class="dialog-field">Ngày kết thúc<input name="endDate" type="date"></label>
+                            <label class="dialog-field">Mức lương theo giờ<input name="hourlyRate" type="number" min="0" step="1000" required></label>
+                            <label class="dialog-field">Giờ làm việc/ngày<input name="hoursPerDay" type="number" min="0.25" step="0.25" value="7" required></label>
+                            <label class="dialog-field">Giờ làm việc/tuần<input name="hoursPerWeek" type="number" min="1" step="0.25" value="35" required></label>
+                            <footer class="dialog-actions"><button class="button button-light" type="button" id="contract-dialog-cancel">Hủy</button><button class="button button-primary" type="submit">Tạo hợp đồng</button></footer>
+                        </form>
+                    </dialog>
+                <?php endif; ?>
             <?php elseif (in_array($section, ['employees', 'attendance', 'reports'], true)): ?>
                 <?php if ($section === 'reports'): ?>
                     <section class="report-filter data-card" aria-label="Bộ lọc báo cáo">
@@ -576,6 +739,15 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                     <?php endforeach; ?>
                                 </select>
                             </label>
+                            <label class="filter-select">
+                                <i class="bi bi-person-badge" aria-hidden="true"></i>
+                                <select id="admin-attendance-type" aria-label="Lọc theo loại nhân viên">
+                                    <option value="">Tất cả loại hình</option>
+                                    <option value="FULLTIME">Full-time</option>
+                                    <option value="PARTTIME">Part-time</option>
+                                    <option value="INTERN">Intern</option>
+                                </select>
+                            </label>
                             <div class="filter-buttons">
                                 <button class="button button-primary filter-submit" id="apply-attendance-filters" type="button"><i class="bi bi-funnel-fill" aria-hidden="true"></i> Lọc</button>
                                 <button class="button button-light" id="reset-attendance-filters" type="button"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Làm mới</button>
@@ -584,6 +756,31 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                         <div class="attendance-filter-count" id="attendance-filter-count" role="status" aria-live="polite">
                             Hiển thị <?= count($employees) ?> trong <?= count($employees) ?> nhân viên
                         </div>
+                        <?php if ($canManageAttendance): ?>
+                            <form class="settings-grid" id="attendance-management-form">
+                                <label>Nhân viên
+                                    <select name="employeeId" required>
+                                        <option value="">Chọn nhân viên</option>
+                                        <?php foreach ($employees as $employee): ?>
+                                            <option value="<?= (int) $employee['employeeId'] ?>"><?= $escape($employee['id']) ?> — <?= $escape($employee['name']) ?> (<?= $escape($employee['employeeType']) ?>)</option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </label>
+                                <label>Ngày làm<input name="date" type="date" required></label>
+                                <label>Giờ vào<input name="checkIn" type="time"></label>
+                                <label>Giờ ra<input name="checkOut" type="time"></label>
+                                <label>Trạng thái
+                                    <select name="status" required>
+                                        <option value="DA_HOAN_THANH">Đã hoàn thành</option>
+                                        <option value="DANG_LAM">Đang làm</option>
+                                        <option value="CHUA_CHECK_IN">Chưa check-in</option>
+                                        <option value="VANG_MAT">Vắng mặt</option>
+                                    </select>
+                                </label>
+                                <button class="button button-primary" type="submit">Lưu chấm công</button>
+                            </form>
+                            <p class="mapping-feedback" id="attendance-management-feedback" role="status" aria-live="polite"></p>
+                        <?php endif; ?>
                         <div class="table-wrap attendance-admin-table-wrap">
                             <table class="employee-table" id="admin-attendance-table">
                                 <thead><tr><th>Mã NV</th><th>Nhân viên</th><th>Bộ phận</th><th>Chức vụ</th><th>Ngày công</th><th>Nghỉ phép</th><th>Vắng không phép</th><th>Đi muộn</th><th>Phút về sớm</th><th>Trạng thái</th><th data-export="false">Thao tác</th></tr></thead>
@@ -594,6 +791,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                             data-employee-search="<?= $escape($employee['id'] . ' ' . $employee['name']) ?>"
                                             data-department="<?= $escape($employee['department']) ?>"
                                             data-position="<?= $escape($employee['position']) ?>"
+                                            data-employee-type="<?= $escape($employee['employeeType']) ?>"
                                             data-status="<?= $escape($attendanceStatus) ?>">
                                             <td><?= $escape($employee['id']) ?></td>
                                             <td><?= $escape($employee['name']) ?></td>
@@ -984,6 +1182,8 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
             window.schedulePermissionConfig = {
                 canAssign: <?= $canAssignShifts ? 'true' : 'false' ?>,
                 canManageShiftTypes: <?= $canManageShiftTypes ? 'true' : 'false' ?>,
+                canPropose: <?= $canProposeSchedule ? 'true' : 'false' ?>,
+                canReview: <?= $canReviewSchedule ? 'true' : 'false' ?>,
             };
         </script>
         <script src="assets/js/schedule.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/schedule.js') ?>" defer></script>
@@ -998,6 +1198,17 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
     <script src="assets/js/workforce-management.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/workforce-management.js') ?>" defer></script>
 <?php elseif ($section === 'accounts'): ?>
     <script src="assets/js/employee-accounts.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/employee-accounts.js') ?>" defer></script>
+<?php elseif ($section === 'salary'): ?>
+    <script>
+        window.salaryManagementConfig = {
+            canViewContracts: <?= $canViewContracts ? 'true' : 'false' ?>,
+            canManageContracts: <?= $canManageContracts ? 'true' : 'false' ?>,
+            canViewSalary: <?= $canViewSalary ? 'true' : 'false' ?>,
+            canManageSalary: <?= $canManageSalary ? 'true' : 'false' ?>,
+            canLockSalary: <?= $canLockSalary ? 'true' : 'false' ?>,
+        };
+    </script>
+    <script src="assets/js/salary-management.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/salary-management.js') ?>" defer></script>
 <?php elseif ($section === 'reports'): ?>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
     <script src="assets/js/reports.js?v=<?= (int) filemtime(__DIR__ . '/../assets/js/reports.js') ?>" defer></script>

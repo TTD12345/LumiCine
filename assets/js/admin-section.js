@@ -61,6 +61,7 @@
         const departmentFilter = document.getElementById('admin-attendance-department');
         const positionFilter = document.getElementById('admin-attendance-position');
         const statusFilter = document.getElementById('admin-attendance-status');
+        const typeFilter = document.getElementById('admin-attendance-type');
         const countLabel = document.getElementById('attendance-filter-count');
         const emptyState = document.getElementById('admin-attendance-empty');
         const exportButton = document.getElementById('export-attendance-report');
@@ -79,13 +80,15 @@
             const department = departmentFilter.value;
             const position = positionFilter.value;
             const status = statusFilter.value;
+            const employeeType = typeFilter.value;
             let visibleCount = 0;
 
             rows.forEach((row) => {
                 const matches = (!query || normalizeText(row.dataset.employeeSearch).includes(query))
                     && (!department || row.dataset.department === department)
                     && (!position || row.dataset.position === position)
-                    && (!status || row.dataset.status === status);
+                    && (!status || row.dataset.status === status)
+                    && (!employeeType || row.dataset.employeeType === employeeType);
                 row.hidden = !matches;
                 if (matches) visibleCount += 1;
             });
@@ -200,10 +203,11 @@
             departmentFilter.value = '';
             positionFilter.value = '';
             statusFilter.value = '';
+            typeFilter.value = '';
             applyAttendanceFilters();
         });
         searchInput.addEventListener('input', applyAttendanceFilters);
-        [departmentFilter, positionFilter, statusFilter].forEach((filter) => {
+        [departmentFilter, positionFilter, statusFilter, typeFilter].forEach((filter) => {
             filter.addEventListener('change', applyAttendanceFilters);
         });
         applyAttendanceFilters();
@@ -380,5 +384,33 @@
                 if (event.target === detailDialog) detailDialog.close();
             });
         }
+
+        const attendanceManagementForm = document.getElementById('attendance-management-form');
+        const attendanceManagementFeedback = document.getElementById('attendance-management-feedback');
+        attendanceManagementForm?.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const values = Object.fromEntries(new FormData(attendanceManagementForm));
+            const feedback = (message, error = false) => {
+                attendanceManagementFeedback.textContent = message;
+                attendanceManagementFeedback.className = error
+                    ? 'mapping-feedback feedback-error'
+                    : 'mapping-feedback';
+            };
+            try {
+                await window.lumiCineApi('attendance-management', {
+                    method: 'POST',
+                    body: {
+                        employeeId: values.employeeId,
+                        date: values.date,
+                        checkIn: values.checkIn || null,
+                        checkOut: values.checkOut || null,
+                        status: values.status,
+                    },
+                });
+                feedback('Đã lưu dữ liệu chấm công.');
+            } catch (error) {
+                feedback(error instanceof Error ? error.message : 'Không thể lưu chấm công.', true);
+            }
+        });
     }
 })();

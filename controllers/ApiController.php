@@ -577,6 +577,78 @@ class ApiController
 
                 throw new DomainException('Tạo hoặc sửa tài khoản phải được gửi dưới dạng đề xuất để Giám đốc phê duyệt.');
             }
+            if ($resource === 'schedule-proposals') {
+                $proposals = new ScheduleProposalModel();
+                $userId = (int) $user['id'];
+                if ($method === 'GET') {
+                    $isDirector = $proposals->isDirector($userId);
+                    $this->requirePermission(
+                        $userId,
+                        $isDirector ? 'schedule.approve' : 'schedule.propose'
+                    );
+                    if ($isDirector) {
+                        $proposals->requireDirector($userId);
+                    } else {
+                        $proposals->requireHr($userId);
+                    }
+                    $this->requireCompanyScope($scope);
+                    $this->respond([
+                        'proposals' => $proposals->listForUser($userId, $isDirector),
+                    ]);
+                }
+
+                $payload = $this->readPayload();
+                $operation = $payload['operation'] ?? null;
+                if (in_array($operation, ['save_draft', 'submit', 'cancel'], true)) {
+                    $this->requirePermission($userId, 'schedule.propose');
+                    $proposals->requireHr($userId);
+                    $this->requireCompanyScope($scope);
+                    if ($operation === 'cancel') {
+                        $proposalId = filter_var(
+                            $payload['proposalId'] ?? null,
+                            FILTER_VALIDATE_INT
+                        );
+                        if (!$proposalId || $proposalId < 1) {
+                            throw new InvalidArgumentException('Đề xuất phân ca không hợp lệ.');
+                        }
+                        $proposals->cancelProposal((int) $proposalId, $userId);
+                        $this->respond(['success' => true]);
+                    }
+                    $this->respond([
+                        'proposal' => $proposals->saveProposal(
+                            $payload,
+                            $userId,
+                            $operation === 'submit'
+                        ),
+                    ], $operation === 'submit' ? 201 : 200);
+                }
+
+                if (in_array($operation, ['approve', 'reject'], true)) {
+                    $this->requirePermission($userId, 'schedule.approve');
+                    $proposals->requireDirector($userId);
+                    $this->requireCompanyScope($scope);
+                    $proposalId = filter_var(
+                        $payload['proposalId'] ?? null,
+                        FILTER_VALIDATE_INT
+                    );
+                    $note = $payload['decisionNote'] ?? null;
+                    if (
+                        !$proposalId || $proposalId < 1
+                        || ($note !== null && !is_string($note))
+                    ) {
+                        throw new InvalidArgumentException('Thông tin xử lý đề xuất không hợp lệ.');
+                    }
+                    $proposals->reviewProposal(
+                        (int) $proposalId,
+                        $userId,
+                        $operation === 'approve',
+                        $note
+                    );
+                    $this->respond(['success' => true]);
+                }
+
+                throw new InvalidArgumentException('Thao tác đề xuất phân ca không hợp lệ.');
+            }
             if ($resource === 'schedule') {
                 $date = $_GET['date'] ?? '';
                 if ($method === 'GET') {
@@ -682,6 +754,15 @@ class ApiController
                 }
                 $payload = $this->readPayload();
                 $operation = $payload['operation'] ?? 'save';
+                $scheduleProposals = new ScheduleProposalModel();
+                if (
+                    $scheduleProposals->isHr((int) $user['id'])
+                    || $scheduleProposals->isDirector((int) $user['id'])
+                ) {
+                    $this->respond([
+                        'error' => 'Thay đổi phân ca phải được lập thành đề xuất và Giám đốc phê duyệt.',
+                    ], 403);
+                }
                 if ($operation === 'shift-status') {
                     $this->requirePermission((int) $user['id'], 'shifts.manage');
                     $this->requireCompanyScope($scope);
@@ -823,6 +904,41 @@ class ApiController
                         throw new InvalidArgumentException('Sai khuôn mặt. Vui lòng thử lại hoặc căn chỉnh đèn.');
                     }
                     $this->respond(['success' => true]);
+                }
+                if ($resource === 'attendance-management') {
+                    $this->requirePermission((int) $user['id'], 'attendance.manage');
+                    $payload = $this->readPayload();
+                    $employeeId = filter_var($payload['employeeId'] ?? null, FILTER_VALIDATE_INT);
+                    $date = $payload['date'] ?? null;
+                    $checkIn = $payload['checkIn'] ?? null;
+                    $checkOut = $payload['checkOut'] ?? null;
+                    $status = $payload['status'] ?? null;
+                    if (
+                        !$employeeId || $employeeId < 1
+                        || !is_string($date)
+                        || ($checkIn !== null && !is_string($checkIn))
+                        || ($checkOut !== null && !is_string($checkOut))
+                        || !is_string($status)
+                    ) {
+                        throw new InvalidArgumentException('Thông tin chấm công không hợp lệ.');
+                    }
+                    $this->requireEmployeeAccess(
+                        $authorization,
+                        $user,
+                        $linkedEmployeeId,
+                        'attendance.manage',
+                        'manage',
+                        (int) $employeeId
+                    );
+                    $this->respond([
+                        'attendance' => $workforce->saveAttendanceManagement(
+                            (int) $employeeId,
+                            $date,
+                            $checkIn,
+                            $checkOut,
+                            $status
+                        ),
+                    ]);
                 }
                 $descriptor = $payload['descriptor'] ?? null;
                 if (!is_array($descriptor)) {
@@ -1075,8 +1191,15 @@ class ApiController
                 $module = new HrmModulesModel();
                 if ($method === 'GET') {
                     $employeeId = filter_var($_GET['employeeId'] ?? 0, FILTER_VALIDATE_INT);
+                    $employeeType = $_GET['employeeType'] ?? 'all';
                     if ($employeeId === false || $employeeId < 0) {
                         throw new InvalidArgumentException('Nhân viên không hợp lệ.');
+                    }
+                    if (
+                        !is_string($employeeType)
+                        || !in_array($employeeType, ['all', 'FULLTIME', 'INTERN', 'PARTTIME'], true)
+                    ) {
+                        throw new InvalidArgumentException('Loại hình nhân viên không hợp lệ.');
                     }
                     if ($employeeId > 0) {
                         $this->requireEmployeeAccess(
@@ -1092,7 +1215,8 @@ class ApiController
                         'contracts' => $module->contracts(
                             $employeeId,
                             $scopeDepartmentIds,
-                            $scopeEmployeeIds
+                            $scopeEmployeeIds,
+                            $employeeType
                         ),
                     ]);
                 }
@@ -1124,8 +1248,15 @@ class ApiController
                         $isSelf ? 'salary.self.view' : 'salary.view'
                     );
                     $employeeId = filter_var($_GET['employeeId'] ?? 0, FILTER_VALIDATE_INT);
+                    $employeeType = $_GET['employeeType'] ?? 'all';
                     if ($employeeId === false || $employeeId < 0) {
                         throw new InvalidArgumentException('Nhân viên không hợp lệ.');
+                    }
+                    if (
+                        !is_string($employeeType)
+                        || !in_array($employeeType, ['all', 'FULLTIME', 'INTERN', 'PARTTIME'], true)
+                    ) {
+                        throw new InvalidArgumentException('Loại hình nhân viên không hợp lệ.');
                     }
                     if ($isSelf) {
                         if ($employeeId > 0 && $employeeId !== $linkedEmployeeId) {
@@ -1150,7 +1281,8 @@ class ApiController
                             $employeeId,
                             $scopeDepartmentIds,
                             $scopeEmployeeIds,
-                            $isSelf
+                            $isSelf,
+                            $employeeType
                         ),
                     ]);
                 }
