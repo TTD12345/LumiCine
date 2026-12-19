@@ -82,6 +82,14 @@ Get-Content -Raw .\database\migrations\2026-12-10-create-account-approval-activa
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 ```
 
+Nếu database đã chạy migration đổi tên bảng sang tiếng Việt (`2026-12-15-rename-tables-vietnamese.sql`)
+nhưng chưa có bảng đề xuất tài khoản, hãy chạy migration tương thích sau:
+
+```powershell
+Get-Content -Raw .\database\migrations\2026-12-19-create-account-approval-activation-vietnamese.sql |
+    & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
+```
+
 Migration ngày 07/12/2026 bổ sung email công việc, giới tính, địa chỉ, CCCD và số điện thoại khẩn cấp vào `lumicine_users`. Hồ sơ chi tiết lấy thông tin tài khoản qua `lumicine_users.employee_id`; HR và giám đốc được cấp `employees.sensitive.view`, còn người dùng chỉ được xem dữ liệu nhạy cảm của tài khoản gắn với chính hồ sơ mình. HR/giám đốc có thể nhập và lưu dữ liệu ở tab **Cá nhân** trong hồ sơ chi tiết; thao tác yêu cầu quyền `employees.manage` cùng `employees.sensitive.view`. Các trường mới để `NULL` cho dữ liệu cũ; nhân viên cần được liên kết với tài khoản để lưu vào `lumicine_users`.
 
 Migration `2026-12-07-add-employee-phone-to-users.sql` thêm `lumicine_users.phone` và sao chép số điện thoại hiện có từ `lumicine_employee_profiles.phone` cho các tài khoản đã liên kết.
