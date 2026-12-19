@@ -196,8 +196,15 @@ class WorkforceModel extends BaseModel
                     COALESCE(manager.full_name, \'\') AS manager_name,
                     e.department_id, e.manager_employee_id, e.employee_type,
                     e.status, e.termination_date,
-                    u.birth_date, u.phone, u.email, u.hire_date, u.avatar_path,
-                    u.work_email, u.gender, u.permanent_address, u.current_address,
+                    COALESCE(u.birth_date, e.birth_date) AS birth_date,
+                    COALESCE(u.phone, e.phone_number) AS phone,
+                    COALESCE(u.email, e.email) AS email,
+                    COALESCE(u.hire_date, e.hire_date) AS hire_date,
+                    u.avatar_path,
+                    u.work_email,
+                    COALESCE(u.gender, e.gender) AS gender,
+                    COALESCE(u.permanent_address, e.permanent_address) AS permanent_address,
+                    COALESCE(u.current_address, e.current_address) AS current_address,
                     u.national_id_number, u.national_id_issue_date,
                     u.national_id_issue_place, u.emergency_phone,
                     (u.id IS NOT NULL) AS account_linked
@@ -485,7 +492,7 @@ class WorkforceModel extends BaseModel
              LEFT JOIN cham_cong c ON c.shift_assignment_id = a.id
              WHERE a.employee_id = :employee_id
                AND a.status = \'DA_PHAN\'
-               AND e.employee_type = \'INTERN\'
+               AND e.employee_type IN (\'INTERN\', \'PARTTIME\')
                AND a.work_date >= :month_start
                AND a.work_date < :next_month
                AND (e.termination_date IS NULL OR a.work_date < e.termination_date)
@@ -718,9 +725,9 @@ class WorkforceModel extends BaseModel
                     e.manager_employee_id AS manager_employee_id,
                     e.department_id AS department_id,
                     COALESCE(d.department_name, \'\') AS department,
-                    COALESCE(u.phone, \'\') AS phone,
-                    COALESCE(u.email, \'\') AS email,
-                    u.hire_date AS hire_date,
+                    COALESCE(u.phone, e.phone_number, \'\') AS phone,
+                    COALESCE(u.email, e.email, \'\') AS email,
+                    COALESCE(u.hire_date, e.hire_date) AS hire_date,
                     u.avatar_path AS avatar_path,
                     e.termination_date AS termination_date,
                     (e.status = 1 AND (e.termination_date IS NULL OR e.termination_date > CURDATE())) AS active
@@ -748,6 +755,7 @@ class WorkforceModel extends BaseModel
         $departmentId = $filters['departmentId'] ?? null;
         $position = trim((string) ($filters['position'] ?? ''));
         $status = (string) ($filters['status'] ?? 'all');
+        $employeeType = (string) ($filters['employeeType'] ?? 'all');
         $page = max(1, (int) ($filters['page'] ?? 1));
         $perPage = min(100, max(1, (int) ($filters['perPage'] ?? 20)));
 
@@ -756,6 +764,9 @@ class WorkforceModel extends BaseModel
         }
         if (!in_array($status, ['all', 'active', 'inactive'], true)) {
             throw new InvalidArgumentException('Tráº¡ng thÃ¡i nhÃ¢n viÃªn khÃ´ng há»£p lá»‡.');
+        }
+        if (!in_array($employeeType, ['all', 'FULLTIME', 'INTERN', 'PARTTIME'], true)) {
+            throw new InvalidArgumentException('Loại hình nhân viên không hợp lệ.');
         }
         if ($departmentId !== null && $departmentId !== '') {
             $departmentId = filter_var($departmentId, FILTER_VALIDATE_INT);
@@ -782,7 +793,7 @@ class WorkforceModel extends BaseModel
             $parameters['filter_department_id'] = $departmentId;
         }
         if ($search !== '') {
-            $conditions[] = '(e.employee_code LIKE :search_code OR e.full_name LIKE :search_name OR COALESCE(u.email, \'\') LIKE :search_email)';
+            $conditions[] = '(e.employee_code LIKE :search_code OR e.full_name LIKE :search_name OR COALESCE(u.email, e.email, \'\') LIKE :search_email)';
             $parameters['search_code'] = '%' . $search . '%';
             $parameters['search_name'] = '%' . $search . '%';
             $parameters['search_email'] = '%' . $search . '%';
@@ -790,6 +801,10 @@ class WorkforceModel extends BaseModel
         if ($position !== '') {
             $conditions[] = 'COALESCE(e.position_title, \'\') = :filter_position';
             $parameters['filter_position'] = $position;
+        }
+        if ($employeeType !== 'all') {
+            $conditions[] = 'e.employee_type = :filter_employee_type';
+            $parameters['filter_employee_type'] = $employeeType;
         }
         if ($status === 'active') {
             $conditions[] = '(e.status = 1 AND (e.termination_date IS NULL OR e.termination_date > CURDATE()))';
@@ -813,9 +828,9 @@ class WorkforceModel extends BaseModel
                     e.manager_employee_id AS manager_employee_id,
                     e.department_id AS department_id,
                     COALESCE(d.department_name, \'\') AS department,
-                    COALESCE(u.phone, \'\') AS phone,
-                    COALESCE(u.email, \'\') AS email,
-                    u.hire_date AS hire_date,
+                    COALESCE(u.phone, e.phone_number, \'\') AS phone,
+                    COALESCE(u.email, e.email, \'\') AS email,
+                    COALESCE(u.hire_date, e.hire_date) AS hire_date,
                     u.avatar_path AS avatar_path,
                     e.termination_date AS termination_date,
                     (e.status = 1 AND (e.termination_date IS NULL OR e.termination_date > CURDATE())) AS active
@@ -2115,6 +2130,113 @@ class WorkforceModel extends BaseModel
         ];
     }
 
+    public function saveAttendanceManagement(
+        int $employeeId,
+        string $date,
+        ?string $checkIn,
+        ?string $checkOut,
+        string $status
+    ): array {
+        $this->validateDate($date);
+        if (
+            !in_array(
+                $status,
+                ['CHUA_CHECK_IN', 'DANG_LAM', 'DA_HOAN_THANH', 'VANG_MAT'],
+                true
+            )
+        ) {
+            throw new InvalidArgumentException('Trạng thái chấm công không hợp lệ.');
+        }
+        if ($checkIn !== null) {
+            $this->validateTime($checkIn);
+        }
+        if ($checkOut !== null) {
+            $this->validateTime($checkOut);
+        }
+        if ($status === 'DA_HOAN_THANH' && ($checkIn === null || $checkOut === null)) {
+            throw new InvalidArgumentException('Chấm công hoàn thành cần giờ vào và giờ ra.');
+        }
+        if ($status === 'DANG_LAM' && $checkIn === null) {
+            throw new InvalidArgumentException('Chấm công đang làm cần giờ vào.');
+        }
+        if (
+            in_array($status, ['CHUA_CHECK_IN', 'VANG_MAT'], true)
+            && ($checkIn !== null || $checkOut !== null)
+        ) {
+            throw new InvalidArgumentException('Trạng thái này không được có giờ chấm công.');
+        }
+
+        $schedule = $this->resolveWorkSchedule($employeeId, $date, true);
+        if ($schedule === null || $schedule['assignment_id'] === null) {
+            throw new InvalidArgumentException('Không tìm thấy lịch phân ca để xử lý chấm công.');
+        }
+        $checkInAt = null;
+        $checkOutAt = null;
+        if ($checkIn !== null) {
+            $checkInAt = new DateTimeImmutable($date . ' ' . $checkIn);
+        }
+        if ($checkOut !== null) {
+            $checkOutAt = new DateTimeImmutable($date . ' ' . $checkOut);
+            $shiftEnd = new DateTimeImmutable($date . ' ' . $schedule['shift_end']);
+            if ($shiftEnd <= new DateTimeImmutable($date . ' ' . $schedule['shift_start'])) {
+                $checkOutAt = $checkOutAt->modify('+1 day');
+            }
+        }
+        if ($checkInAt !== null && $checkOutAt !== null && $checkOutAt <= $checkInAt) {
+            throw new InvalidArgumentException('Giờ ra phải sau giờ vào.');
+        }
+
+        $workedMinutes = 0;
+        $lateMinutes = 0;
+        $earlyMinutes = 0;
+        if ($checkInAt !== null && $checkOutAt !== null) {
+            $workedMinutes = (int) (($checkOutAt->getTimestamp() - $checkInAt->getTimestamp()) / 60);
+            $shiftStart = new DateTimeImmutable($date . ' ' . $schedule['shift_start']);
+            $shiftEnd = new DateTimeImmutable($date . ' ' . $schedule['shift_end']);
+            if ($shiftEnd <= $shiftStart) {
+                $shiftEnd = $shiftEnd->modify('+1 day');
+            }
+            $lateMinutes = max(
+                0,
+                (int) (($checkInAt->getTimestamp() - $shiftStart->getTimestamp()) / 60)
+            );
+            $earlyMinutes = max(
+                0,
+                (int) (($shiftEnd->getTimestamp() - $checkOutAt->getTimestamp()) / 60)
+            );
+        }
+
+        $statement = $this->pdo->prepare(
+            'INSERT INTO cham_cong
+                (employee_id, shift_assignment_id, work_date, check_in_at, check_out_at,
+                 worked_minutes, late_minutes, early_minutes, status)
+             VALUES
+                (:employee_id, :assignment_id, :work_date, :check_in_at, :check_out_at,
+                 :worked_minutes, :late_minutes, :early_minutes, :status)
+             ON DUPLICATE KEY UPDATE
+                check_in_at = VALUES(check_in_at),
+                check_out_at = VALUES(check_out_at),
+                worked_minutes = VALUES(worked_minutes),
+                late_minutes = VALUES(late_minutes),
+                early_minutes = VALUES(early_minutes),
+                status = VALUES(status),
+                updated_at = CURRENT_TIMESTAMP'
+        );
+        $statement->execute([
+            'employee_id' => $employeeId,
+            'assignment_id' => $schedule['assignment_id'],
+            'work_date' => $date,
+            'check_in_at' => $checkInAt?->format('Y-m-d H:i:s'),
+            'check_out_at' => $checkOutAt?->format('Y-m-d H:i:s'),
+            'worked_minutes' => $workedMinutes,
+            'late_minutes' => $lateMinutes,
+            'early_minutes' => $earlyMinutes,
+            'status' => $status,
+        ]);
+
+        return $this->getAttendance($employeeId, $date);
+    }
+
     public function attendanceHistory(int $employeeId): array
     {
         $statement = $this->pdo->prepare(
@@ -3310,6 +3432,7 @@ class WorkforceModel extends BaseModel
         foreach ($employeeStatement->fetchAll() as $row) {
             $employees[(int) $row['id']] = [
                 'id' => $row['employee_code'],
+                'employeeId' => (int) $row['id'],
                 'name' => $row['name'],
                 'department' => $row['department'],
                 'position' => $row['position'],
@@ -3376,7 +3499,7 @@ class WorkforceModel extends BaseModel
              INNER JOIN ca_lam_viec s ON s.id = a.shift_id
              LEFT JOIN cham_cong c ON c.shift_assignment_id = a.id
              WHERE a.status = \'DA_PHAN\'
-               AND e.employee_type = \'INTERN\'
+               AND e.employee_type IN (\'INTERN\', \'PARTTIME\')
                AND a.work_date BETWEEN :period_start AND :period_end
                AND (e.termination_date IS NULL OR a.work_date < e.termination_date)
                AND (a.location IS NULL OR a.location <> \'TÄƒng ca\')
@@ -3683,7 +3806,7 @@ class WorkforceModel extends BaseModel
              LEFT JOIN phong_ban d ON d.id = e.department_id
              LEFT JOIN cham_cong c ON c.shift_assignment_id = a.id
              WHERE a.status = \'DA_PHAN\'
-               AND e.employee_type = \'INTERN\'
+               AND e.employee_type IN (\'INTERN\', \'PARTTIME\')
                AND a.work_date BETWEEN :start AND :end
                AND (e.termination_date IS NULL OR a.work_date < e.termination_date)'
                . $departmentClause

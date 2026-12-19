@@ -5,7 +5,8 @@ class HrmModulesModel extends BaseModel
     public function contracts(
         int $employeeId,
         ?array $departmentIds = null,
-        ?array $scopeEmployeeIds = null
+        ?array $scopeEmployeeIds = null,
+        ?string $employeeType = null
     ): array
     {
         $sql = 'SELECT c.*, e.employee_code, e.full_name
@@ -14,6 +15,10 @@ class HrmModulesModel extends BaseModel
              WHERE (:all_employees = 1 OR c.employee_id = :employee_id)';
         $parameters = ['all_employees' => $employeeId === 0 ? 1 : 0, 'employee_id' => $employeeId];
         $sql .= $this->employeeScopeClause('e', $departmentIds, $scopeEmployeeIds, $parameters);
+        if ($employeeType !== null && $employeeType !== 'all') {
+            $sql .= ' AND e.employee_type = :employee_type';
+            $parameters['employee_type'] = $employeeType;
+        }
         $sql .= ' ORDER BY c.start_date DESC, c.id DESC';
         $statement = $this->pdo->prepare($sql);
         $statement->execute($parameters);
@@ -29,6 +34,15 @@ class HrmModulesModel extends BaseModel
         $startDate = $this->date($data['startDate'] ?? null);
         $endDate = $this->nullableDate($data['endDate'] ?? null);
         $basicSalary = filter_var($data['basicSalary'] ?? null, FILTER_VALIDATE_FLOAT);
+        $hourlyRate = array_key_exists('hourlyRate', $data) && $data['hourlyRate'] !== null
+            ? filter_var($data['hourlyRate'], FILTER_VALIDATE_FLOAT)
+            : null;
+        $hoursPerDay = array_key_exists('hoursPerDay', $data) && $data['hoursPerDay'] !== null
+            ? filter_var($data['hoursPerDay'], FILTER_VALIDATE_FLOAT)
+            : null;
+        $hoursPerWeek = array_key_exists('hoursPerWeek', $data) && $data['hoursPerWeek'] !== null
+            ? filter_var($data['hoursPerWeek'], FILTER_VALIDATE_FLOAT)
+            : null;
         $status = $data['status'] ?? 'active';
 
         if (!$employeeId || $employeeId < 1 || $contractType === '') {
@@ -36,6 +50,13 @@ class HrmModulesModel extends BaseModel
         }
         if ($basicSalary === false || $basicSalary < 0) {
             throw new InvalidArgumentException('LÆ°Æ¡ng cÆ¡ báº£n khÃ´ng há»£p lá»‡.');
+        }
+        if (
+            ($hourlyRate !== null && ($hourlyRate === false || $hourlyRate < 0))
+            || ($hoursPerDay !== null && ($hoursPerDay === false || $hoursPerDay <= 0))
+            || ($hoursPerWeek !== null && ($hoursPerWeek === false || $hoursPerWeek <= 0))
+        ) {
+            throw new InvalidArgumentException('Thông tin lương theo giờ hoặc giờ làm việc không hợp lệ.');
         }
         if (!in_array($status, ['active', 'expired', 'terminated'], true)) {
             throw new InvalidArgumentException('Tráº¡ng thÃ¡i há»£p Ä‘á»“ng khÃ´ng há»£p lá»‡.');
@@ -46,9 +67,11 @@ class HrmModulesModel extends BaseModel
 
         $statement = $this->pdo->prepare(
             'INSERT INTO hop_dong
-                (employee_id, contract_type, contract_number, start_date, end_date, basic_salary, status)
+                (employee_id, contract_type, contract_number, start_date, end_date,
+                 basic_salary, hourly_rate, hours_per_day, hours_per_week, status)
              VALUES
-                (:employee_id, :contract_type, :contract_number, :start_date, :end_date, :basic_salary, :status)'
+                (:employee_id, :contract_type, :contract_number, :start_date, :end_date,
+                 :basic_salary, :hourly_rate, :hours_per_day, :hours_per_week, :status)'
         );
         try {
             $statement->execute([
@@ -58,6 +81,9 @@ class HrmModulesModel extends BaseModel
                 'start_date' => $startDate,
                 'end_date' => $endDate,
                 'basic_salary' => $basicSalary,
+                'hourly_rate' => $hourlyRate,
+                'hours_per_day' => $hoursPerDay,
+                'hours_per_week' => $hoursPerWeek,
                 'status' => $status,
             ]);
         } catch (PDOException $exception) {
@@ -74,7 +100,8 @@ class HrmModulesModel extends BaseModel
         int $employeeId,
         ?array $departmentIds = null,
         ?array $scopeEmployeeIds = null,
-        bool $lockedOnly = false
+        bool $lockedOnly = false,
+        ?string $employeeType = null
     ): array
     {
         $sql = 'SELECT s.*, e.employee_code, e.full_name
@@ -84,6 +111,10 @@ class HrmModulesModel extends BaseModel
         $parameters = ['all_employees' => $employeeId === 0 ? 1 : 0, 'employee_id' => $employeeId];
         if ($lockedOnly) {
             $sql .= ' AND s.status IN (\'locked\',\'paid\')';
+        }
+        if ($employeeType !== null && $employeeType !== 'all') {
+            $sql .= ' AND e.employee_type = :employee_type';
+            $parameters['employee_type'] = $employeeType;
         }
         $sql .= $this->employeeScopeClause('e', $departmentIds, $scopeEmployeeIds, $parameters);
         $sql .= ' ORDER BY s.period_start DESC, s.id DESC';
@@ -148,7 +179,7 @@ class HrmModulesModel extends BaseModel
                 'all_employees' => $employeeId === 0 ? 1 : 0,
                 'employee_id' => $employeeId,
             ];
-            $employeeSql = 'SELECT e.id
+            $employeeSql = 'SELECT e.id, e.employee_type
                             FROM nhan_vien e
                             WHERE e.status = 1
                               AND (e.termination_date IS NULL OR e.termination_date > CURDATE())
@@ -159,7 +190,7 @@ class HrmModulesModel extends BaseModel
             $employees = $employeeStatement->fetchAll();
 
             $contract = $this->pdo->prepare(
-                'SELECT basic_salary
+                'SELECT basic_salary, hourly_rate, hours_per_day, hours_per_week
                  FROM hop_dong
                  WHERE employee_id = :employee_id
                    AND status = \'active\'
@@ -175,6 +206,16 @@ class HrmModulesModel extends BaseModel
                    AND work_date BETWEEN :period_start AND :period_end
                    AND status = \'DA_HOAN_THANH\''
             );
+            $parttimeWork = $this->pdo->prepare(
+                'SELECT COALESCE(SUM(worked_minutes), 0)
+                 FROM cham_cong
+                 WHERE employee_id = :employee_id
+                   AND work_date BETWEEN :period_start AND :period_end
+                   AND status = \'DA_HOAN_THANH\'
+                   AND check_in_at IS NOT NULL
+                   AND check_out_at IS NOT NULL
+                   AND worked_minutes > 0'
+            );
             $overtime = $this->pdo->prepare(
                 'SELECT COALESCE(SUM(TIME_TO_SEC(TIMEDIFF(end_at, start_at))/3600), 0)
                  FROM don_tang_ca
@@ -186,15 +227,20 @@ class HrmModulesModel extends BaseModel
 
             $insert = $this->pdo->prepare(
                 'INSERT INTO luong
-                    (employee_id, period_start, period_end, base_salary, workday_salary,
+                    (employee_id, period_start, period_end, base_salary,
+                     hourly_rate, worked_hours, employee_type, workday_salary,
                      overtime_salary, allowance, bonus, deduction, insurance, tax,
                      gross_salary, net_salary, status)
                  VALUES
-                    (:employee_id, :period_start, :period_end, :base_salary, :workday_salary,
+                    (:employee_id, :period_start, :period_end, :base_salary,
+                     :hourly_rate, :worked_hours, :employee_type, :workday_salary,
                      :overtime_salary, 0, 0, 0, 0, 0,
                      :gross_salary, :net_salary, \'draft\')
                  ON DUPLICATE KEY UPDATE
                     base_salary = VALUES(base_salary),
+                    hourly_rate = VALUES(hourly_rate),
+                    worked_hours = VALUES(worked_hours),
+                    employee_type = VALUES(employee_type),
                     workday_salary = VALUES(workday_salary),
                     overtime_salary = VALUES(overtime_salary),
                     gross_salary = VALUES(gross_salary),
@@ -226,23 +272,43 @@ class HrmModulesModel extends BaseModel
                     'period_start' => $start,
                     'period_end' => $end,
                 ]);
-                $base = (float) ($contract->fetchColumn() ?: 0);
+                $contractRecord = $contract->fetch();
+                if ($contractRecord === false) {
+                    $contractRecord = [];
+                }
+                $base = (float) ($contractRecord['basic_salary'] ?? 0);
+                $employeeType = (string) $employee['employee_type'];
+                $hourlyRate = null;
+                $workedHours = null;
 
-                $workday->execute([
-                    'employee_id' => $id,
-                    'period_start' => $start,
-                    'period_end' => $end,
-                ]);
-                $workDays = (int) $workday->fetchColumn();
-                $workdaySalary = $workDays > 0 ? $base / 26 * $workDays : 0;
+                if ($employeeType === 'PARTTIME') {
+                    $hourlyRate = (float) ($contractRecord['hourly_rate'] ?? 0);
+                    $parttimeWork->execute([
+                        'employee_id' => $id,
+                        'period_start' => $start,
+                        'period_end' => $end,
+                    ]);
+                    $workedMinutes = (int) $parttimeWork->fetchColumn();
+                    $workedHours = $workedMinutes / 60;
+                    $workdaySalary = $workedHours * $hourlyRate;
+                    $overtimeSalary = 0;
+                } else {
+                    $workday->execute([
+                        'employee_id' => $id,
+                        'period_start' => $start,
+                        'period_end' => $end,
+                    ]);
+                    $workDays = (int) $workday->fetchColumn();
+                    $workdaySalary = $workDays > 0 ? $base / 26 * $workDays : 0;
 
-                $overtime->execute([
-                    'employee_id' => $id,
-                    'period_start' => $start . ' 00:00:00',
-                    'period_end' => $end . ' 23:59:59',
-                ]);
-                $overtimeHours = (float) $overtime->fetchColumn();
-                $overtimeSalary = $base / 26 / 8 * $overtimeHours * 1.5;
+                    $overtime->execute([
+                        'employee_id' => $id,
+                        'period_start' => $start . ' 00:00:00',
+                        'period_end' => $end . ' 23:59:59',
+                    ]);
+                    $overtimeHours = (float) $overtime->fetchColumn();
+                    $overtimeSalary = $base / 26 / 8 * $overtimeHours * 1.5;
+                }
                 $gross = $workdaySalary + $overtimeSalary;
 
                 $insert->execute([
@@ -250,6 +316,9 @@ class HrmModulesModel extends BaseModel
                     'period_start' => $start,
                     'period_end' => $end,
                     'base_salary' => $base,
+                    'hourly_rate' => $hourlyRate,
+                    'worked_hours' => $workedHours,
+                    'employee_type' => $employeeType,
                     'workday_salary' => $workdaySalary,
                     'overtime_salary' => $overtimeSalary,
                     'gross_salary' => $gross,

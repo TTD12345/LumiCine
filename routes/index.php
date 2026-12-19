@@ -30,6 +30,7 @@ match ($action) {
     'admin-employees' => (new HomeController())->adminSection('employees'),
     'admin-schedule' => (new HomeController())->adminSection('schedule'),
     'admin-attendance' => (new HomeController())->adminSection('attendance'),
+    'admin-salary' => (new HomeController())->adminSection('salary'),
     'admin-overtime' => (new HomeController())->adminSection('overtime'),
     'admin-leave' => (new HomeController())->adminSection('overtime'),
     'admin-recruitment' => (new HomeController())->adminSection('recruitment'),

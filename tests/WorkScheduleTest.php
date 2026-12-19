@@ -34,6 +34,14 @@ expectWorkSchedule(
     'An Intern must never fall back to the Fulltime schedule.'
 );
 expectWorkSchedule(
+    WorkSchedule::isValidEmployeeType(WorkSchedule::PARTTIME),
+    'A Part-time employee type must be valid.'
+);
+expectWorkSchedule(
+    WorkSchedule::fixedSchedule(WorkSchedule::PARTTIME, '2026-11-30') === null,
+    'A Part-time employee must not receive the Fulltime fixed schedule.'
+);
+expectWorkSchedule(
     !WorkSchedule::overlapsAdministrativeHours(
         new DateTimeImmutable('2026-11-30 08:30:00'),
         new DateTimeImmutable('2026-11-30 09:00:00'),

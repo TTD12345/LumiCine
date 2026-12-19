@@ -16,8 +16,9 @@
     let currentStatus = 'all';
     let editingId = null;
     let editingDate = null;
-    const permissionCodes = new Set(window.lumiCinePermissions || []);
-    const canAssignShifts = permissionCodes.has('shift.assign');
+    const schedulePermissionConfig = window.schedulePermissionConfig || {};
+    const canAssignShifts = schedulePermissionConfig.canAssign === true;
+    const canProposeSchedule = schedulePermissionConfig.canPropose === true;
 
     const progressLabels = {
         active: 'Đang diễn ra',
@@ -241,20 +242,43 @@
         const button = document.getElementById('schedule-save');
         button.disabled = true;
         try {
-            await window.lumiCineApi('schedule', {
-                method: 'POST',
-                body: {
-                    id: editingId,
-                    employeeId: form.elements.employeeId.value,
-                    date: editingDate || dateInput.value,
-                    shiftId: form.elements.shiftId.value,
-                    location: form.elements.location.value.trim(),
-                },
-            });
+            const employeeId = form.elements.employeeId.value;
+            const date = editingDate || dateInput.value;
+            const shiftId = form.elements.shiftId.value;
+            const location = form.elements.location.value.trim();
+            if (canProposeSchedule) {
+                await window.lumiCineApi('schedule-proposals', {
+                    method: 'POST',
+                    body: {
+                        operation: 'submit',
+                        proposalType: editingId ? 'update' : 'create',
+                        changes: {
+                            assignmentId: editingId,
+                            employeeId,
+                            date,
+                            shiftId,
+                            location,
+                        },
+                    },
+                });
+            } else {
+                await window.lumiCineApi('schedule', {
+                    method: 'POST',
+                    body: {
+                        id: editingId,
+                        employeeId,
+                        date,
+                        shiftId,
+                        location,
+                    },
+                });
+            }
             dialog.close();
             editingDate = null;
             await loadDate();
-            notify(editingId ? 'Đã cập nhật ca làm việc.' : 'Đã tạo ca làm việc.');
+            notify(canProposeSchedule
+                ? 'Đã gửi đề xuất phân ca cho Giám đốc.'
+                : editingId ? 'Đã cập nhật ca làm việc.' : 'Đã tạo ca làm việc.');
         } catch (error) {
             notify(error instanceof Error ? error.message : 'Không thể lưu ca làm việc.');
         } finally {
@@ -274,12 +298,66 @@
             openDialog(assignment);
         } else if (window.confirm(`Bạn có chắc muốn hủy ca của ${assignment.name}?`)) {
             try {
-                await window.lumiCineApi('schedule', { method: 'POST', body: { operation: 'cancel', id: assignment.id } });
+                if (canProposeSchedule) {
+                    await window.lumiCineApi('schedule-proposals', {
+                        method: 'POST',
+                        body: {
+                            operation: 'submit',
+                            proposalType: 'cancel',
+                            changes: {
+                                assignmentId: assignment.id,
+                                employeeId: assignment.employee_id,
+                            },
+                        },
+                    });
+                } else {
+                    await window.lumiCineApi('schedule', {
+                        method: 'POST',
+                        body: { operation: 'cancel', id: assignment.id },
+                    });
+                }
                 await loadDate();
-                notify('Đã hủy ca làm việc.');
+                notify(canProposeSchedule ? 'Đã gửi đề xuất hủy ca.' : 'Đã hủy ca làm việc.');
             } catch (error) {
                 notify(error instanceof Error ? error.message : 'Không thể hủy ca làm việc.');
             }
+        }
+    });
+
+    const proposalTable = document.getElementById('schedule-proposals-table');
+    proposalTable?.addEventListener('click', async (event) => {
+        const button = event.target.closest(
+            '[data-approve-schedule-proposal], [data-reject-schedule-proposal], [data-cancel-schedule-proposal]'
+        );
+        if (!button) return;
+        const row = button.closest('[data-schedule-proposal-row]');
+        if (!row) return;
+        const proposalId = Number(row.dataset.id);
+        const approve = button.hasAttribute('data-approve-schedule-proposal');
+        const reject = button.hasAttribute('data-reject-schedule-proposal');
+        const decisionNote = approve || reject
+            ? window.prompt(approve ? 'Ghi chú phê duyệt (không bắt buộc):' : 'Lý do từ chối:')
+            : null;
+        button.disabled = true;
+        try {
+            await window.lumiCineApi('schedule-proposals', {
+                method: 'POST',
+                body: approve || reject
+                    ? {
+                        operation: approve ? 'approve' : 'reject',
+                        proposalId,
+                        decisionNote,
+                    }
+                    : {
+                        operation: 'cancel',
+                        proposalId,
+                    },
+            });
+            window.location.reload();
+        } catch (error) {
+            notify(error instanceof Error ? error.message : 'Không thể xử lý đề xuất phân ca.');
+        } finally {
+            button.disabled = false;
         }
     });
 

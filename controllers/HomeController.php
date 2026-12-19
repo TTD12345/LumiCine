@@ -30,6 +30,7 @@ class HomeController
         ],
         'reports' => ['reports.view'],
         'settings' => ['settings.manage'],
+        'salary' => ['contracts.view', 'contracts.manage', 'salary.view', 'salary.manage', 'salary.lock'],
     ];
 
     private const ROLE_LABELS = [
@@ -448,6 +449,18 @@ class HomeController
         $scheduleDepartments = $section === 'schedule'
             ? $workforce->listDepartments($scopeDepartmentIds)
             : [];
+        $salaryEmployees = $section === 'salary'
+            ? $workforce->listManagedEmployees($scopeDepartmentIds, $scopeEmployeeIds)
+            : [];
+        $scheduleProposalModel = $section === 'schedule'
+            ? new ScheduleProposalModel()
+            : null;
+        $scheduleProposals = $scheduleProposalModel === null
+            ? []
+            : $scheduleProposalModel->listForUser(
+                (int) $currentUser['id'],
+                $scheduleProposalModel->isDirector((int) $currentUser['id'])
+            );
         $roleLabel = $this->roleLabel($currentUser, $workforce, $employeeId);
         $csrfToken = $this->csrfToken();
         require_once PATH_VIEW . 'admin_section.php';
