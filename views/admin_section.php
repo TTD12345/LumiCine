@@ -468,6 +468,9 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                             <label>Trạng thái
                                 <select id="employee-status-filter"><option value="all">Tất cả trạng thái</option><option value="active">Đang làm việc</option><option value="inactive">Ngừng hoạt động</option></select>
                             </label>
+                            <label>Loại hình
+                                <select id="employee-type-filter"><option value="all">Tất cả loại hình</option><option value="FULLTIME">Full-time</option><option value="PARTTIME">Part-time</option><option value="INTERN">Intern</option></select>
+                            </label>
                         </div>
                         <div class="table-wrap">
                             <table class="employee-table" id="workforce-employee-table">
@@ -775,7 +778,7 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                 <label class="dialog-field">Phòng ban<select id="employee-department"><option value="">Chưa phân công</option><?php foreach ($departments as $department): ?><option value="<?= (int) $department['id'] ?>"><?= $escape($department['name']) ?></option><?php endforeach; ?></select></label>
                 <label class="dialog-field">Quản lý trực tiếp<select id="employee-manager"><option value="">Không có quản lý trực tiếp</option></select></label>
                 <label class="dialog-field">Chức vụ<input id="employee-position" type="text" maxlength="100"></label>
-                <label class="dialog-field">Loại nhân viên<select id="employee-type" required><option value="FULLTIME">Fulltime</option><option value="INTERN">Intern</option></select></label>
+                <label class="dialog-field">Loại nhân viên<select id="employee-type" required><option value="FULLTIME">Full-time</option><option value="PARTTIME">Part-time</option><option value="INTERN">Intern</option></select></label>
                 <label class="dialog-field">Ngày nghỉ việc<input id="employee-termination-date" type="date"></label>
             </div>
             <p class="workforce-dialog-feedback" id="employee-dialog-feedback" role="status" aria-live="polite"></p>

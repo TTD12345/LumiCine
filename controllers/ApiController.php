@@ -277,6 +277,7 @@ class ApiController
                         || array_key_exists('departmentId', $_GET)
                         || array_key_exists('position', $_GET)
                         || array_key_exists('status', $_GET)
+                        || array_key_exists('employeeType', $_GET)
                         || array_key_exists('page', $_GET)
                         || array_key_exists('perPage', $_GET);
                     if (!$includeInactive && !$hasEmployeeFilters) {
@@ -288,6 +289,7 @@ class ApiController
                     $departmentId = $_GET['departmentId'] ?? null;
                     $position = $_GET['position'] ?? '';
                     $status = $_GET['status'] ?? 'all';
+                    $employeeType = $_GET['employeeType'] ?? 'all';
                     $page = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT);
                     $perPage = filter_var($_GET['perPage'] ?? 20, FILTER_VALIDATE_INT);
                     if (
@@ -295,6 +297,7 @@ class ApiController
                         || ($departmentId !== null && !is_string($departmentId) && !is_int($departmentId))
                         || !is_string($position)
                         || !is_string($status)
+                        || !is_string($employeeType)
                         || $page === false
                         || $page < 1
                         || $perPage === false
@@ -310,6 +313,7 @@ class ApiController
                             'search' => $search,
                             'departmentId' => $departmentId,
                             'position' => $position,
+                            'employeeType' => $employeeType,
                             'status' => $includeInactive
                                 ? $status
                                 : 'active',

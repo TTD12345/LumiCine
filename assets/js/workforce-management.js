@@ -286,7 +286,9 @@
             profileField('department').textContent = profileValue(profile.department);
             profileField('manager').textContent = profileValue(profile.manager_name);
             profileField('position').textContent = profileValue(profile.position);
-            profileField('type').textContent = profile.employee_type === 'INTERN' ? 'Intern' : 'Full-time';
+            profileField('type').textContent = profile.employee_type === 'INTERN'
+                ? 'Intern'
+                : profile.employee_type === 'PARTTIME' ? 'Part-time' : 'Full-time';
             profileField('hire-date').textContent = formatProfileDate(profile.hire_date);
             profileField('status').textContent = isActive ? 'Đang làm việc' : 'Ngừng hoạt động';
             profileField('status').className = `status-badge ${isActive ? 'status-complete' : 'status-incomplete'}`;
@@ -515,6 +517,7 @@
         const departmentFilter = document.getElementById('employee-department-filter');
         const positionFilter = document.getElementById('employee-position-filter');
         const statusFilter = document.getElementById('employee-status-filter');
+        const typeFilter = document.getElementById('employee-type-filter');
         const employeeResult = await window.lumiCineApi('employees', {
             query: {
                 includeInactive: 1,
@@ -522,6 +525,7 @@
                 departmentId: departmentFilter ? departmentFilter.value : '',
                 position: positionFilter ? positionFilter.value : '',
                 status: statusFilter ? statusFilter.value : 'all',
+                employeeType: typeFilter ? typeFilter.value : 'all',
                 page: employeePage,
                 perPage: employeePerPage,
             },
@@ -782,6 +786,7 @@
     document.getElementById('employee-department-filter').addEventListener('change', resetAndLoadEmployees);
     document.getElementById('employee-position-filter').addEventListener('change', resetAndLoadEmployees);
     document.getElementById('employee-status-filter').addEventListener('change', resetAndLoadEmployees);
+    document.getElementById('employee-type-filter').addEventListener('change', resetAndLoadEmployees);
     document.getElementById('employee-page-prev').addEventListener('click', () => {
         employeePage = Math.max(1, employeePage - 1);
         loadEmployees().catch((error) => setFeedback(employeeFeedback, error.message, 'error'));

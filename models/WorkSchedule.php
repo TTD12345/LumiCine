@@ -4,10 +4,11 @@ final class WorkSchedule
 {
     public const FULLTIME = 'FULLTIME';
     public const INTERN = 'INTERN';
+    public const PARTTIME = 'PARTTIME';
 
     public static function isValidEmployeeType(string $employeeType): bool
     {
-        return in_array($employeeType, [self::FULLTIME, self::INTERN], true);
+        return in_array($employeeType, [self::FULLTIME, self::INTERN, self::PARTTIME], true);
     }
 
     public static function fixedSchedule(string $employeeType, string $date): ?array

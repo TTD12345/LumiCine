@@ -196,8 +196,15 @@ class WorkforceModel extends BaseModel
                     COALESCE(manager.full_name, \'\') AS manager_name,
                     e.department_id, e.manager_employee_id, e.employee_type,
                     e.status, e.termination_date,
-                    u.birth_date, u.phone, u.email, u.hire_date, u.avatar_path,
-                    u.work_email, u.gender, u.permanent_address, u.current_address,
+                    COALESCE(u.birth_date, e.birth_date) AS birth_date,
+                    COALESCE(u.phone, e.phone_number) AS phone,
+                    COALESCE(u.email, e.email) AS email,
+                    COALESCE(u.hire_date, e.hire_date) AS hire_date,
+                    u.avatar_path,
+                    u.work_email,
+                    COALESCE(u.gender, e.gender) AS gender,
+                    COALESCE(u.permanent_address, e.permanent_address) AS permanent_address,
+                    COALESCE(u.current_address, e.current_address) AS current_address,
                     u.national_id_number, u.national_id_issue_date,
                     u.national_id_issue_place, u.emergency_phone,
                     (u.id IS NOT NULL) AS account_linked
@@ -718,9 +725,9 @@ class WorkforceModel extends BaseModel
                     e.manager_employee_id AS manager_employee_id,
                     e.department_id AS department_id,
                     COALESCE(d.department_name, \'\') AS department,
-                    COALESCE(u.phone, \'\') AS phone,
-                    COALESCE(u.email, \'\') AS email,
-                    u.hire_date AS hire_date,
+                    COALESCE(u.phone, e.phone_number, \'\') AS phone,
+                    COALESCE(u.email, e.email, \'\') AS email,
+                    COALESCE(u.hire_date, e.hire_date) AS hire_date,
                     u.avatar_path AS avatar_path,
                     e.termination_date AS termination_date,
                     (e.status = 1 AND (e.termination_date IS NULL OR e.termination_date > CURDATE())) AS active
@@ -748,6 +755,7 @@ class WorkforceModel extends BaseModel
         $departmentId = $filters['departmentId'] ?? null;
         $position = trim((string) ($filters['position'] ?? ''));
         $status = (string) ($filters['status'] ?? 'all');
+        $employeeType = (string) ($filters['employeeType'] ?? 'all');
         $page = max(1, (int) ($filters['page'] ?? 1));
         $perPage = min(100, max(1, (int) ($filters['perPage'] ?? 20)));
 
@@ -756,6 +764,9 @@ class WorkforceModel extends BaseModel
         }
         if (!in_array($status, ['all', 'active', 'inactive'], true)) {
             throw new InvalidArgumentException('Tráº¡ng thÃ¡i nhÃ¢n viÃªn khÃ´ng há»£p lá»‡.');
+        }
+        if (!in_array($employeeType, ['all', 'FULLTIME', 'INTERN', 'PARTTIME'], true)) {
+            throw new InvalidArgumentException('Loại hình nhân viên không hợp lệ.');
         }
         if ($departmentId !== null && $departmentId !== '') {
             $departmentId = filter_var($departmentId, FILTER_VALIDATE_INT);
@@ -782,7 +793,7 @@ class WorkforceModel extends BaseModel
             $parameters['filter_department_id'] = $departmentId;
         }
         if ($search !== '') {
-            $conditions[] = '(e.employee_code LIKE :search_code OR e.full_name LIKE :search_name OR COALESCE(u.email, \'\') LIKE :search_email)';
+            $conditions[] = '(e.employee_code LIKE :search_code OR e.full_name LIKE :search_name OR COALESCE(u.email, e.email, \'\') LIKE :search_email)';
             $parameters['search_code'] = '%' . $search . '%';
             $parameters['search_name'] = '%' . $search . '%';
             $parameters['search_email'] = '%' . $search . '%';
@@ -790,6 +801,10 @@ class WorkforceModel extends BaseModel
         if ($position !== '') {
             $conditions[] = 'COALESCE(e.position_title, \'\') = :filter_position';
             $parameters['filter_position'] = $position;
+        }
+        if ($employeeType !== 'all') {
+            $conditions[] = 'e.employee_type = :filter_employee_type';
+            $parameters['filter_employee_type'] = $employeeType;
         }
         if ($status === 'active') {
             $conditions[] = '(e.status = 1 AND (e.termination_date IS NULL OR e.termination_date > CURDATE()))';
@@ -813,9 +828,9 @@ class WorkforceModel extends BaseModel
                     e.manager_employee_id AS manager_employee_id,
                     e.department_id AS department_id,
                     COALESCE(d.department_name, \'\') AS department,
-                    COALESCE(u.phone, \'\') AS phone,
-                    COALESCE(u.email, \'\') AS email,
-                    u.hire_date AS hire_date,
+                    COALESCE(u.phone, e.phone_number, \'\') AS phone,
+                    COALESCE(u.email, e.email, \'\') AS email,
+                    COALESCE(u.hire_date, e.hire_date) AS hire_date,
                     u.avatar_path AS avatar_path,
                     e.termination_date AS termination_date,
                     (e.status = 1 AND (e.termination_date IS NULL OR e.termination_date > CURDATE())) AS active
