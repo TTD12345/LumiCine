@@ -98,6 +98,17 @@ Get-Content -Raw .\database\migrations\2026-12-19-create-schedule-proposals.sql 
     & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
 ```
 
+Để bật cơ chế bảo vệ thay đổi vai trò Multi-Role RBAC, chạy migration:
+
+```powershell
+Get-Content -Raw .\database\migrations\2026-12-19-create-role-change-proposals.sql |
+    & 'D:\laragon\bin\mysql\mysql-8.0.30-winx64\bin\mysql.exe' --host=localhost --port=3306 --user=root data_employments
+```
+
+HR lập đề xuất vai trò, Giám đốc phê duyệt thay đổi nhân viên/HR, Chủ tịch phê duyệt
+thay đổi Giám đốc hoặc Chủ tịch khác. Hệ thống chặn tự phê duyệt, kiểm tra lại quyền
+của người duyệt và không cho xóa vai trò quản trị cuối cùng.
+
 Các migration dữ liệu Part-time dùng `INSERT IGNORE` và không tạo tài khoản đăng nhập.
 Sao lưu database trước khi chạy.
 

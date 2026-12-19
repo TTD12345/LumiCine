@@ -853,12 +853,80 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                                                 <?php if ($canProposeAccountChanges && (int) $account['id'] !== (int) $currentUser['id']): ?>
                                                     <button class="button button-outline" type="button" data-edit-account>Đề xuất sửa</button>
                                                 <?php endif; ?>
+                                                <?php if ($canProposeRoleChanges && (int) $account['id'] !== (int) $currentUser['id']): ?>
+                                                    <button class="button button-outline" type="button" data-change-roles>Đề xuất vai trò</button>
+                                                <?php endif; ?>
                                                 <?php if ($canReviewAccountChanges && (int) $account['pending_activation'] === 1 && (int) $account['is_active'] !== 1): ?>
                                                     <button class="button button-outline" type="button" data-reissue-activation="<?= (int) $account['id'] ?>">Tạo lại liên kết</button>
                                                 <?php endif; ?>
                                                 <?php if ($canManageAccounts && (int) $account['id'] !== (int) $currentUser['id'] && $account['role'] === 'employee'): ?>
                                                     <button class="button button-light" type="button" data-delete-account>Xóa</button>
                                                 <?php endif; ?>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+                <section class="data-card account-proposals" aria-labelledby="role-change-proposals-title">
+                    <div class="table-card-header workforce-card-header">
+                        <div>
+                            <h2 id="role-change-proposals-title">Đề xuất thay đổi vai trò</h2>
+                            <p><?= $canReviewRoleChanges ? 'Kiểm tra vai trò cũ/mới, người đề xuất và lịch sử trước khi quyết định.' : 'Theo dõi trạng thái đề xuất thay đổi vai trò.' ?></p>
+                        </div>
+                    </div>
+                    <p class="account-management-feedback" id="role-change-proposals-feedback" role="status" aria-live="polite"></p>
+                    <div class="table-wrap">
+                        <table class="employee-table">
+                            <thead><tr><th>Tài khoản</th><th>Loại thay đổi</th><th>Vai trò cũ</th><th>Vai trò mới</th><th>Người đề xuất</th><th>Trạng thái / xử lý</th><th>Lịch sử / thao tác</th></tr></thead>
+                            <tbody id="role-change-proposals-table">
+                                <?php if ($roleChangeProposals === []): ?>
+                                    <tr><td colspan="7">Chưa có đề xuất thay đổi vai trò.</td></tr>
+                                <?php else: ?>
+                                    <?php foreach ($roleChangeProposals as $proposal): ?>
+                                        <?php
+                                            $proposalStatusLabels = [
+                                                'draft' => 'Bản nháp',
+                                                'pending' => 'Chờ phê duyệt',
+                                                'approved' => 'Đã phê duyệt',
+                                                'rejected' => 'Đã từ chối',
+                                                'cancelled' => 'Đã hủy',
+                                            ];
+                                            $proposalTypeLabels = [
+                                                'add' => 'Thêm vai trò',
+                                                'update' => 'Sửa vai trò',
+                                                'remove' => 'Xóa vai trò',
+                                            ];
+                                        ?>
+                                        <tr data-role-change-proposal-row data-id="<?= (int) $proposal['id'] ?>" data-status="<?= $escape($proposal['status']) ?>">
+                                            <td><?= $escape($proposal['target_username']) ?><small class="account-role-secondary">Vai trò chính: <?= $escape($proposal['old_scope_role']) ?> → <?= $escape($proposal['new_scope_role']) ?></small></td>
+                                            <td><?= $escape($proposalTypeLabels[$proposal['proposal_type']] ?? $proposal['proposal_type']) ?></td>
+                                            <td><?= $escape(implode(', ', $proposal['old_role_names'])) ?></td>
+                                            <td><?= $escape(implode(', ', $proposal['new_role_names'])) ?></td>
+                                            <td><?= $escape($proposal['proposer_name'] ?? 'Tài khoản đã xóa') ?><small class="account-role-secondary"><?= $escape($proposal['submitted_at'] ?? $proposal['created_at']) ?></small></td>
+                                            <td>
+                                                <strong><?= $escape($proposalStatusLabels[$proposal['status']] ?? $proposal['status']) ?></strong>
+                                                <?php if ($proposal['reviewer_name'] !== null): ?><small class="account-role-secondary"><?= $escape($proposal['reviewer_name']) ?> · <?= $escape($proposal['decided_at']) ?></small><?php endif; ?>
+                                                <?php if ($proposal['decision_note'] !== null && $proposal['decision_note'] !== ''): ?><small class="account-role-secondary"><?= $escape($proposal['decision_note']) ?></small><?php endif; ?>
+                                            </td>
+                                            <td class="workforce-row-actions">
+                                                <?php if ($canReviewRoleChanges && $proposal['status'] === 'pending'): ?>
+                                                    <button class="button button-primary" type="button" data-approve-role-change>Duyệt</button>
+                                                    <button class="button button-light" type="button" data-reject-role-change>Từ chối</button>
+                                                <?php endif; ?>
+                                                <?php if ($canProposeRoleChanges && (int) $proposal['proposed_by'] === (int) $currentUser['id'] && in_array($proposal['status'], ['draft', 'pending'], true)): ?>
+                                                    <button class="button button-light" type="button" data-cancel-role-change>Hủy</button>
+                                                <?php endif; ?>
+                                                <details>
+                                                    <summary>Lịch sử</summary>
+                                                    <ul>
+                                                        <?php foreach ($proposal['events'] as $event): ?>
+                                                            <li><?= $escape($event['action']) ?> · <?= $escape($event['actor_name'] ?? 'Hệ thống') ?> · <?= $escape($event['created_at']) ?></li>
+                                                        <?php endforeach; ?>
+                                                    </ul>
+                                                </details>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>
@@ -1136,6 +1204,36 @@ sort($attendancePositions, SORT_NATURAL | SORT_FLAG_CASE);
                 <button class="button button-outline" type="button" id="save-account-draft">Lưu nháp</button>
                 <button class="button button-primary" type="submit" id="save-employee-account">Gửi Giám đốc</button>
             </footer>
+        </form>
+    </dialog>
+<?php endif; ?>
+<?php if ($section === 'accounts' && $canProposeRoleChanges): ?>
+    <dialog class="holiday-dialog workforce-dialog account-dialog" id="role-change-dialog">
+        <form class="holiday-dialog-content workforce-form" id="role-change-form">
+            <header class="dialog-heading">
+                <div><span class="page-kicker"><span></span> ĐỀ XUẤT VAI TRÒ</span><h2 id="role-change-dialog-title">Thay đổi vai trò</h2><p>Thay đổi chỉ được áp dụng sau khi Giám đốc hoặc Chủ tịch phê duyệt theo thẩm quyền. Không thể tự phê duyệt.</p></div>
+                <button class="dialog-close" type="button" data-close-role-change aria-label="Đóng"><i class="bi bi-x-lg"></i></button>
+            </header>
+            <input id="role-change-target-id" type="hidden">
+            <p class="account-management-feedback" id="role-change-target-label"></p>
+            <fieldset class="account-role-fieldset">
+                <legend>Vai trò truy cập</legend>
+                <div class="account-role-checkboxes">
+                    <?php foreach ($accountRoleOptions as $roleOption): ?>
+                        <label><input type="checkbox" data-role-change-role value="<?= $escape($roleOption['code']) ?>"> <?= $escape($roleOption['name']) ?></label>
+                    <?php endforeach; ?>
+                </div>
+            </fieldset>
+            <label class="dialog-field">Vai trò chính xác định phạm vi
+                <select id="role-change-scope-role" required>
+                    <option value="">Chọn vai trò chính</option>
+                    <?php foreach ($accountRoleOptions as $roleOption): ?>
+                        <option value="<?= $escape($roleOption['code']) ?>"><?= $escape($roleOption['name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <p class="workforce-dialog-feedback" id="role-change-feedback" role="status" aria-live="polite"></p>
+            <footer class="dialog-actions"><button class="button button-light" type="button" data-close-role-change>Hủy</button><button class="button button-primary" type="submit">Gửi đề xuất</button></footer>
         </form>
     </dialog>
 <?php endif; ?>

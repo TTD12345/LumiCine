@@ -6,8 +6,12 @@ class BaseModel
     protected $pdo;
 
     // Kết nối CSDL
-    public function __construct()
+    public function __construct(?PDO $pdo = null)
     {
+        if ($pdo !== null) {
+            $this->pdo = $pdo;
+            return;
+        }
         $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', DB_HOST, DB_PORT, DB_NAME);
 
         try {

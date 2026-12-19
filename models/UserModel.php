@@ -364,8 +364,16 @@ class UserModel extends BaseModel
         }
     }
 
-    public function setEmployeeAccountRole(int $accountId, string $role, int $currentUserId): void
+    public function setEmployeeAccountRole(
+        int $accountId,
+        string $role,
+        int $currentUserId,
+        bool $approvedProposal = false
+    ): void
     {
+        if (!$approvedProposal) {
+            throw new DomainException('Thay đổi vai trò chỉ được áp dụng sau khi được phê duyệt.');
+        }
         $account = $this->pdo->prepare(
             'SELECT role FROM nguoi_dung WHERE id = :id LIMIT 1'
         );
@@ -383,7 +391,8 @@ class UserModel extends BaseModel
             $accountId,
             array_values(array_unique($roles)),
             $role,
-            $currentUserId
+            $currentUserId,
+            true
         );
     }
 
@@ -391,8 +400,12 @@ class UserModel extends BaseModel
         int $accountId,
         array $roles,
         string $scopeRole,
-        int $currentUserId
+        int $currentUserId,
+        bool $approvedProposal = false
     ): void {
+        if (!$approvedProposal) {
+            throw new DomainException('Thay đổi vai trò chỉ được áp dụng sau khi được phê duyệt.');
+        }
         $roleCodes = $this->validateRoleSelection($roles, $scopeRole);
         if ($accountId < 1 || $accountId === $currentUserId) {
             throw new InvalidArgumentException('Vai trÃ² tÃ i khoáº£n khÃ´ng há»£p lá»‡.');
